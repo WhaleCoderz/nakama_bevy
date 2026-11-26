@@ -2,13 +2,14 @@
 //! refreshes automatically (single-flight, with one retry after a 401).
 
 use super::Inner;
-use super::request::call;
+use super::request::{call, call_unit};
 use crate::routes::Route;
 use crate::session::now_unix;
 use crate::{Error, Session, SessionData, api, routes};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use std::collections::HashMap;
+use std::future::Future;
 
 /// Refreshes `session` in place and broadcasts it on `session_refreshed`.
 ///
@@ -46,17 +47,42 @@ pub(crate) async fn bearer_call<B: Serialize, T: DeserializeOwned>(
     body: Option<&B>,
     session: &Session,
 ) -> Result<T, Error> {
+    with_bearer(inner, session, |token| async move {
+        call(inner, route, query, body, Some(&token)).await
+    })
+    .await
+}
+
+/// Like [`bearer_call`], for endpoints whose response body carries nothing.
+pub(crate) async fn bearer_call_unit<B: Serialize>(
+    inner: &Inner,
+    route: &Route,
+    query: &[(&str, String)],
+    body: Option<&B>,
+    session: &Session,
+) -> Result<(), Error> {
+    with_bearer(inner, session, |token| async move {
+        call_unit(inner, route, query, body, Some(&token)).await
+    })
+    .await
+}
+
+/// Runs `send` with the session token: refresh first when expiring, retry
+/// once after a 401. With `auto_refresh` off, `send` runs once.
+async fn with_bearer<T, F, Fut>(inner: &Inner, session: &Session, send: F) -> Result<T, Error>
+where
+    F: Fn(String) -> Fut,
+    Fut: Future<Output = Result<T, Error>>,
+{
     if !inner.config.auto_refresh {
-        let token = session.token();
-        return call(inner, route, query, body, Some(&token)).await;
+        return send(session.token()).await;
     }
     let refreshed = ensure_fresh(inner, session).await?;
     let sent = session.token();
-    match call(inner, route, query, body, Some(&sent)).await {
+    match send(sent.clone()).await {
         Err(Error::Api { status: 401, .. }) if !refreshed && has_refresh_token(session) => {
             refresh_if_token_unchanged(inner, session, &sent).await?;
-            let token = session.token();
-            call(inner, route, query, body, Some(&token)).await
+            send(session.token()).await
         }
         result => result,
     }

@@ -3,6 +3,7 @@
 mod account;
 mod auth;
 mod auth_social;
+mod link;
 mod refresh;
 mod request;
 
@@ -104,8 +105,9 @@ pub(crate) mod fixtures {
     use super::Client;
     use crate::ClientConfig;
     use crate::testing::{FakeHttpTransport, fake_jwt, json_response};
-    use crate::transport::{HttpRequest, HttpResponse};
+    use crate::transport::{HttpMethod, HttpRequest, HttpResponse};
     use std::sync::Arc;
+    use url::Url;
 
     /// Unix time far enough ahead that test tokens never expire.
     pub(crate) const FAR_FUTURE: i64 = 4_000_000_000;
@@ -134,6 +136,27 @@ pub(crate) mod fixtures {
             .iter()
             .find(|(key, _)| key.eq_ignore_ascii_case(name))
             .map(|(_, value)| value.as_str())
+    }
+
+    /// Asserts a POST to `path` with exactly the query pairs `query`, the
+    /// `Authorization` header `auth` and the JSON `body`.
+    pub(crate) fn assert_request(
+        request: &HttpRequest,
+        path: &str,
+        query: &[(&str, &str)],
+        auth: &str,
+        body: serde_json::Value,
+    ) {
+        let url = Url::parse(&request.url).unwrap();
+        let expected: Vec<_> = query
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        assert_eq!(request.method, HttpMethod::Post);
+        assert_eq!(url.path(), path);
+        assert_eq!(url.query_pairs().into_owned().collect::<Vec<_>>(), expected);
+        assert_eq!(header(request, "Authorization"), Some(auth));
+        assert_eq!(json_body(request), body);
     }
 
     /// The request body parsed as JSON.
