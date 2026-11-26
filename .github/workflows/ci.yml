@@ -65,6 +65,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      # Runs the ignored integration tests, then the desktop login example, against one server.
       - run: cargo xtask itest
 
   deny:
