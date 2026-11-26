@@ -69,12 +69,23 @@ impl std::fmt::Debug for HttpRequest {
 }
 
 /// An HTTP response. Non-2xx statuses are returned as-is, not as errors.
-#[derive(Debug, Clone)]
+///
+/// `Debug` prints the body only as its length, because auth responses carry tokens.
+#[derive(Clone)]
 pub struct HttpResponse {
     /// HTTP status code.
     pub status: u16,
     /// Raw response body.
     pub body: Vec<u8>,
+}
+
+impl std::fmt::Debug for HttpResponse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HttpResponse")
+            .field("status", &self.status)
+            .field("body", &format_args!("<{} bytes>", self.body.len()))
+            .finish()
+    }
 }
 
 /// Sends HTTP requests. Implemented by [`ReqwestTransport`] and test fakes.
@@ -102,7 +113,20 @@ mod tests {
         let text = format!("{req:?}");
         assert!(!text.contains("secret-token"), "{text}");
         assert!(!text.contains("hunter2"), "{text}");
+        assert!(text.contains("<redacted>"), "{text}");
         assert!(text.contains("http://host/v2/account"), "{text}");
         assert!(text.contains("x-test"), "{text}");
+    }
+
+    #[test]
+    fn response_debug_redacts_body() {
+        let resp = HttpResponse {
+            status: 200,
+            body: br#"{"token":"secret-token","refresh_token":"secret-refresh"}"#.to_vec(),
+        };
+        let text = format!("{resp:?}");
+        assert!(!text.contains("secret-token"), "{text}");
+        assert!(!text.contains("secret-refresh"), "{text}");
+        assert!(text.contains("200"), "{text}");
     }
 }
