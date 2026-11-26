@@ -75,8 +75,6 @@ impl Session {
         Self::from_tokens(token, refresh_token, false)
     }
 
-    // Used by the client pipeline in later tasks; remove the allow once wired.
-    #[allow(dead_code)]
     pub(crate) fn from_api(s: api::Session) -> Result<Session, Error> {
         Self::from_tokens(&s.token, &s.refresh_token, s.created)
     }
@@ -174,8 +172,6 @@ impl Session {
     }
 
     /// Swaps in a new snapshot, visible to every clone of this handle.
-    // Used by the client pipeline in later tasks; remove the allow once wired.
-    #[allow(dead_code)]
     pub(crate) fn replace(&self, data: SessionData) {
         let mut guard = self.inner.data.write().unwrap_or_else(|e| e.into_inner());
         *guard = Arc::new(data);

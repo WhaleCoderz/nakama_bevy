@@ -1,0 +1,226 @@
+//! Request pipeline: URL and query, auth header, send, decode and error mapping.
+
+use super::Inner;
+use crate::routes::{Route, RouteAuth};
+use crate::transport::{HttpRequest, HttpResponse};
+use crate::{ClientConfig, Error, GrpcCode};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use url::Url;
+
+/// The `body` argument of a request without a body.
+pub(crate) const NO_BODY: Option<&()> = None;
+
+/// Sends a request to `route` and decodes a 2xx JSON body as `T`.
+///
+/// `bearer` is the session token, required by [`RouteAuth::Bearer`] routes.
+pub(crate) async fn call<B: Serialize, T: DeserializeOwned>(
+    inner: &Inner,
+    route: &Route,
+    query: &[(&str, String)],
+    body: Option<&B>,
+    bearer: Option<&str>,
+) -> Result<T, Error> {
+    let body = execute(inner, route, query, body, bearer).await?;
+    serde_json::from_slice(&body).map_err(|e| Error::Decode(e.to_string()))
+}
+
+/// Like [`call`], for endpoints whose response body carries nothing.
+pub(crate) async fn call_unit<B: Serialize>(
+    inner: &Inner,
+    route: &Route,
+    query: &[(&str, String)],
+    body: Option<&B>,
+    bearer: Option<&str>,
+) -> Result<(), Error> {
+    execute(inner, route, query, body, bearer).await.map(drop)
+}
+
+/// Builds and sends the request; returns the body of a 2xx response.
+async fn execute<B: Serialize>(
+    inner: &Inner,
+    route: &Route,
+    query: &[(&str, String)],
+    body: Option<&B>,
+    bearer: Option<&str>,
+) -> Result<Vec<u8>, Error> {
+    let config = &inner.config;
+    let mut headers = Vec::new();
+    if let Some(value) = auth_header(config, route, bearer)? {
+        headers.push(("Authorization".to_owned(), value));
+    }
+    let body = body
+        .map(serde_json::to_vec)
+        .transpose()
+        .map_err(|e| Error::Internal(format!("failed to encode request body: {e}")))?;
+    if body.is_some() {
+        headers.push(("Content-Type".to_owned(), "application/json".to_owned()));
+    }
+    let request = HttpRequest {
+        method: route.method,
+        url: build_url(config, route.path, query)?,
+        headers,
+        body,
+        timeout: config.timeout,
+    };
+    let response = inner.transport.send(request).await?;
+    tracing::debug!(
+        route = route.name,
+        status = response.status,
+        "nakama response"
+    );
+    if (200..300).contains(&response.status) {
+        Ok(response.body)
+    } else {
+        Err(api_error(response))
+    }
+}
+
+/// `{http|https}://{host}:{port}{path}` plus the percent-encoded `query`.
+/// Repeated keys are kept, as array parameters need them.
+fn build_url(config: &ClientConfig, path: &str, query: &[(&str, String)]) -> Result<String, Error> {
+    let scheme = if config.use_ssl { "https" } else { "http" };
+    let base = format!("{scheme}://{}:{}{path}", config.host, config.port);
+    let mut url =
+        Url::parse(&base).map_err(|e| Error::Transport(format!("invalid server URL: {e}")))?;
+    if !query.is_empty() {
+        let mut pairs = url.query_pairs_mut();
+        for (key, value) in query {
+            pairs.append_pair(key, value);
+        }
+    }
+    Ok(url.into())
+}
+
+/// The `Authorization` header value `route` needs, if any.
+fn auth_header(
+    config: &ClientConfig,
+    route: &Route,
+    bearer: Option<&str>,
+) -> Result<Option<String>, Error> {
+    match route.auth {
+        RouteAuth::None => Ok(None),
+        RouteAuth::Basic => {
+            let credentials = STANDARD.encode(format!("{}:", config.server_key));
+            Ok(Some(format!("Basic {credentials}")))
+        }
+        RouteAuth::Bearer => match bearer {
+            Some(token) => Ok(Some(format!("Bearer {token}"))),
+            None => Err(Error::Internal(format!(
+                "{} needs a session token",
+                route.name
+            ))),
+        },
+    }
+}
+
+/// Error body of the Nakama REST gateway, e.g. `{"code":16,"message":"..."}`.
+#[derive(serde::Deserialize)]
+struct ApiErrorBody {
+    code: i32,
+    #[serde(default)]
+    message: String,
+}
+
+/// Maps a non-2xx response to [`Error::Api`]. A body that is not a gateway
+/// error becomes `GrpcCode::Unknown` with the raw body as the message.
+fn api_error(response: HttpResponse) -> Error {
+    let status = response.status;
+    match serde_json::from_slice::<ApiErrorBody>(&response.body) {
+        Ok(body) => Error::Api {
+            status,
+            code: GrpcCode::from_i32(body.code),
+            message: body.message,
+        },
+        Err(_) => Error::Api {
+            status,
+            code: GrpcCode::Unknown,
+            message: String::from_utf8_lossy(&response.body).into_owned(),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::client::fixtures::client;
+    use crate::testing::{FakeHttpTransport, json_response};
+    use crate::{api, routes};
+
+    fn raw_response(status: u16, body: &'static [u8]) -> HttpResponse {
+        HttpResponse {
+            status,
+            body: body.to_vec(),
+        }
+    }
+
+    #[tokio::test]
+    async fn api_error_is_typed() {
+        let body = serde_json::json!({"code": 16, "message": "Auth token invalid"});
+        let fake = FakeHttpTransport::new(move |_| json_response(401, body.clone()));
+        let err = client(&fake).healthcheck().await.unwrap_err();
+        assert_eq!(
+            err,
+            Error::Api {
+                status: 401,
+                code: GrpcCode::Unauthenticated,
+                message: "Auth token invalid".into(),
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn unparseable_error_body() {
+        let fake = FakeHttpTransport::new(|_| raw_response(500, b"oops"));
+        let err = client(&fake).healthcheck().await.unwrap_err();
+        assert_eq!(
+            err,
+            Error::Api {
+                status: 500,
+                code: GrpcCode::Unknown,
+                message: "oops".into(),
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn malformed_success_body_is_decode_error() {
+        let fake = FakeHttpTransport::new(|_| raw_response(200, b"not json"));
+        let client = client(&fake);
+        let result: Result<api::Account, Error> =
+            call(&client.inner, &routes::GET_ACCOUNT, &[], NO_BODY, Some("t")).await;
+        assert!(matches!(result, Err(Error::Decode(_))), "got {result:?}");
+    }
+
+    #[tokio::test]
+    async fn bearer_route_without_token_is_internal_error() {
+        let fake = FakeHttpTransport::new(|_| json_response(200, serde_json::json!({})));
+        let client = client(&fake);
+        let result = call_unit(&client.inner, &routes::GET_ACCOUNT, &[], NO_BODY, None).await;
+        assert!(matches!(result, Err(Error::Internal(_))), "got {result:?}");
+        assert!(fake.requests().is_empty());
+    }
+
+    #[test]
+    fn url_uses_scheme_host_and_port() {
+        let config = ClientConfig {
+            use_ssl: true,
+            host: "example.com".into(),
+            ..ClientConfig::default()
+        };
+        let url = build_url(&config, "/healthcheck", &[]).unwrap();
+        assert_eq!(url, "https://example.com:7350/healthcheck");
+    }
+
+    #[test]
+    fn invalid_host_is_transport_error() {
+        let config = ClientConfig {
+            host: "bad host".into(),
+            ..ClientConfig::default()
+        };
+        let result = build_url(&config, "/healthcheck", &[]);
+        assert!(matches!(result, Err(Error::Transport(_))), "got {result:?}");
+    }
+}
