@@ -4,8 +4,13 @@
 //! "Nakama" is a trademark of Heroic Labs.
 
 pub mod api;
+pub mod error;
 pub mod realtime;
 pub(crate) mod routes;
+#[cfg(any(test, feature = "test-util"))]
+pub mod testing;
+pub(crate) mod tls;
 pub mod transport;
 
+pub use error::{Error, GrpcCode};
 pub use pbjson_types;
