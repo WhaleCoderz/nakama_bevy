@@ -22,7 +22,7 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | BanGroupUsers | REST | banGroupUsers |  |  | todo |
 | BlockFriends | REST | blockFriends |  |  | todo |
 | CreateGroup | REST | createGroup |  |  | todo |
-| DeleteAccount | REST | deleteAccount |  |  | todo |
+| DeleteAccount | REST | deleteAccount | `Client::delete_account` | `tests/account.rs::delete_account_then_get_account_fails` | done |
 | DeleteFriends | REST | deleteFriends |  |  | todo |
 | DeleteGroup | REST | deleteGroup |  |  | todo |
 | DeleteLeaderboardRecord | REST | deleteLeaderboardRecord |  |  | todo |
@@ -34,7 +34,7 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | GetAccount | REST | getAccount | `Client::get_account` | `tests/account.rs::get_account_has_device` | done |
 | GetMatchmakerStats | REST | — |  |  | todo |
 | GetSubscription | REST | — |  |  | todo |
-| GetUsers | REST | getUsers |  |  | todo |
+| GetUsers | REST | getUsers | `Client::get_users` | `tests/account.rs::get_users_by_id_and_username` | done |
 | Healthcheck | REST | — | `Client::healthcheck` | `tests/auth.rs::healthcheck_ok` | done |
 | ImportFacebookFriends | REST | importFacebookFriends |  |  | todo |
 | ImportSteamFriends | REST | — |  |  | todo |
@@ -83,7 +83,7 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | UnlinkGameCenter | REST | unlinkGameCenter | `Client::unlink_game_center` | `src/client/link/tests.rs::unlink_game_center_builds_request` | done |
 | UnlinkGoogle | REST | unlinkGoogle | `Client::unlink_google` | `src/client/link/tests.rs::unlink_google_builds_request` | done |
 | UnlinkSteam | REST | unlinkSteam | `Client::unlink_steam` | `src/client/link/tests.rs::unlink_steam_builds_request` | done |
-| UpdateAccount | REST | updateAccount |  |  | todo |
+| UpdateAccount | REST | updateAccount | `Client::update_account` | `tests/account.rs::update_account_changes_display_name` | done |
 | UpdateGroup | REST | updateGroup |  |  | todo |
 | ValidatePurchase | REST | — |  |  | todo |
 | ValidatePurchaseApple | REST | — |  |  | todo |
