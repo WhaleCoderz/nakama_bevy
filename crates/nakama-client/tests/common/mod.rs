@@ -2,7 +2,9 @@
 
 #![allow(dead_code)] // each test binary uses a different subset
 
-use nakama_client::{AuthOptions, Client, ClientConfig, Session};
+use nakama_client::{AuthOptions, Client, ClientConfig, Error, Session};
+use std::fmt::Debug;
+use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -40,4 +42,19 @@ pub async fn device_session(client: &Client) -> Session {
         .authenticate_device(&unique("device"), AuthOptions::default())
         .await
         .expect("device authentication failed")
+}
+
+/// Asserts a rejected call: a 4xx API error, never a transport failure or 5xx.
+pub fn assert_rejected<T: Debug>(result: Result<T, Error>) {
+    assert_rejected_with(result, 400..500);
+}
+
+/// Asserts a rejected call whose HTTP status is in `statuses`.
+pub fn assert_rejected_with<T: Debug>(result: Result<T, Error>, statuses: Range<u16>) {
+    match result {
+        Err(Error::Api { status, .. }) => {
+            assert!(statuses.contains(&status), "status {status}");
+        }
+        other => panic!("expected an Error::Api in {statuses:?}, got {other:?}"),
+    }
 }

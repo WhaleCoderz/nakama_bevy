@@ -5,6 +5,7 @@ use super::auth::{AuthOptions, authenticate};
 use crate::routes::{self, Route};
 use crate::{Error, Session, api};
 use serde::Serialize;
+use std::collections::HashMap;
 use std::fmt;
 use std::future::Future;
 
@@ -37,6 +38,21 @@ impl fmt::Debug for GameCenterCredentials {
             .field("signature", &"<redacted>")
             .field("public_key_url", &self.public_key_url)
             .finish()
+    }
+}
+
+impl GameCenterCredentials {
+    /// The request body for authenticate/link/unlink.
+    pub(super) fn into_account(self, vars: HashMap<String, String>) -> api::AccountGameCenter {
+        api::AccountGameCenter {
+            player_id: self.player_id,
+            bundle_id: self.bundle_id,
+            timestamp_seconds: self.timestamp_seconds,
+            salt: self.salt,
+            signature: self.signature,
+            public_key_url: self.public_key_url,
+            vars,
+        }
     }
 }
 
@@ -116,15 +132,7 @@ impl Client {
         opts: AuthOptions,
     ) -> impl Future<Output = Result<Session, Error>> + Send + use<> {
         let (query, vars) = opts.into_parts();
-        let body = api::AccountGameCenter {
-            player_id: creds.player_id,
-            bundle_id: creds.bundle_id,
-            timestamp_seconds: creds.timestamp_seconds,
-            salt: creds.salt,
-            signature: creds.signature,
-            public_key_url: creds.public_key_url,
-            vars,
-        };
+        let body = creds.into_account(vars);
         self.send_authenticate(&routes::AUTHENTICATE_GAME_CENTER, query, body)
     }
 
@@ -185,12 +193,11 @@ fn with_sync(mut query: Vec<(&'static str, String)>, sync: bool) -> Vec<(&'stati
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::client::fixtures::{client, header, json_body, session_response};
+    use crate::client::fixtures::{assert_request, client, session_response};
     use crate::testing::FakeHttpTransport;
-    use crate::transport::{HttpMethod, HttpRequest};
+    use crate::transport::HttpRequest;
     use serde_json::json;
     use std::collections::HashMap;
-    use url::Url;
 
     fn vars_opts() -> AuthOptions {
         AuthOptions {
@@ -200,27 +207,16 @@ mod tests {
         }
     }
 
-    /// Asserts the Basic-auth POST to `path` with the given extra query and body.
-    fn assert_request(
+    /// Asserts the Basic-auth POST to `path`, with `sync` if the endpoint takes it.
+    fn assert_auth_request(
         request: &HttpRequest,
         path: &str,
         sync: Option<&str>,
         body: serde_json::Value,
     ) {
-        let url = Url::parse(&request.url).unwrap();
-        let mut expected = vec![
-            ("create".to_owned(), "true".to_owned()),
-            ("username".to_owned(), "bob".to_owned()),
-        ];
-        expected.extend(sync.map(|sync| ("sync".to_owned(), sync.to_owned())));
-        assert_eq!(request.method, HttpMethod::Post);
-        assert_eq!(url.path(), path);
-        assert_eq!(url.query_pairs().into_owned().collect::<Vec<_>>(), expected);
-        assert_eq!(
-            header(request, "Authorization"),
-            Some("Basic ZGVmYXVsdGtleTo=")
-        );
-        assert_eq!(json_body(request), body);
+        let mut query = vec![("create", "true"), ("username", "bob")];
+        query.extend(sync.map(|sync| ("sync", sync)));
+        assert_request(request, path, &query, "Basic ZGVmYXVsdGtleTo=", body);
     }
 
     fn fake() -> std::sync::Arc<FakeHttpTransport> {
@@ -236,7 +232,7 @@ mod tests {
             .unwrap();
         assert_eq!(session.user_id(), "user-1");
         let body = json!({"token": "fake-apple-token", "vars": {"k": "v"}});
-        assert_request(
+        assert_auth_request(
             &fake.requests()[0],
             "/v2/account/authenticate/apple",
             None,
@@ -252,7 +248,7 @@ mod tests {
             .await
             .unwrap();
         let body = json!({"token": "fake-google-token", "vars": {"k": "v"}});
-        assert_request(
+        assert_auth_request(
             &fake.requests()[0],
             "/v2/account/authenticate/google",
             None,
@@ -269,7 +265,7 @@ mod tests {
             .unwrap();
         let body = json!({"token": "fake-facebook-token", "vars": {"k": "v"}});
         let path = "/v2/account/authenticate/facebook";
-        assert_request(&fake.requests()[0], path, Some("true"), body);
+        assert_auth_request(&fake.requests()[0], path, Some("true"), body);
     }
 
     #[tokio::test]
@@ -281,7 +277,7 @@ mod tests {
             .unwrap();
         let body = json!({"signed_player_info": "fake-signed-info", "vars": {"k": "v"}});
         let path = "/v2/account/authenticate/facebookinstantgame";
-        assert_request(&fake.requests()[0], path, None, body);
+        assert_auth_request(&fake.requests()[0], path, None, body);
     }
 
     #[tokio::test]
@@ -306,7 +302,7 @@ mod tests {
             "public_key_url": "https://example.invalid/key.cer", "vars": {"k": "v"},
         });
         let path = "/v2/account/authenticate/gamecenter";
-        assert_request(&fake.requests()[0], path, None, body);
+        assert_auth_request(&fake.requests()[0], path, None, body);
     }
 
     #[tokio::test]
@@ -318,7 +314,7 @@ mod tests {
             .unwrap();
         let body = json!({"token": "fake-steam-token", "vars": {"k": "v"}});
         let path = "/v2/account/authenticate/steam";
-        assert_request(&fake.requests()[0], path, Some("false"), body);
+        assert_auth_request(&fake.requests()[0], path, Some("false"), body);
     }
 
     #[tokio::test]
@@ -340,7 +336,7 @@ mod tests {
         let body = json!({
             "provider": "my_provider", "payload": {"ticket": "fake"}, "vars": {"k": "v"},
         });
-        assert_request(&fake.requests()[0], "/v2/account/authenticate", None, body);
+        assert_auth_request(&fake.requests()[0], "/v2/account/authenticate", None, body);
     }
 
     #[test]

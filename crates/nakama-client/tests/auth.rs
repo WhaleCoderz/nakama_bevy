@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{client, unique};
+use common::{assert_rejected, assert_rejected_with, client, unique};
 use nakama_client::{AuthOptions, Client, ClientConfig, Error, GameCenterCredentials, GrpcCode};
 
 #[tokio::test]
@@ -117,24 +117,6 @@ async fn username_roundtrip_non_ascii() {
     let account = client.get_account(&session).await.unwrap();
 
     assert_eq!(account.user.unwrap().username, username);
-}
-
-/// Asserts a rejected login: a 4xx API error, never a transport failure or 5xx.
-fn assert_rejected(result: Result<nakama_client::Session, Error>) {
-    assert_rejected_with(result, 400..500);
-}
-
-/// Asserts a rejected login whose HTTP status is in `statuses`.
-fn assert_rejected_with(
-    result: Result<nakama_client::Session, Error>,
-    statuses: std::ops::Range<u16>,
-) {
-    match result {
-        Err(Error::Api { status, .. }) => {
-            assert!(statuses.contains(&status), "status {status}");
-        }
-        other => panic!("expected an Error::Api in {statuses:?}, got {other:?}"),
-    }
 }
 
 #[tokio::test]
