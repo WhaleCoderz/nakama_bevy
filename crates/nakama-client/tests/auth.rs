@@ -3,7 +3,7 @@
 mod common;
 
 use common::{client, unique};
-use nakama_client::{AuthOptions, Client, ClientConfig, Error, GrpcCode};
+use nakama_client::{AuthOptions, Client, ClientConfig, Error, GameCenterCredentials, GrpcCode};
 
 #[tokio::test]
 #[ignore = "needs Nakama server: cargo xtask itest"]
@@ -117,4 +117,100 @@ async fn username_roundtrip_non_ascii() {
     let account = client.get_account(&session).await.unwrap();
 
     assert_eq!(account.user.unwrap().username, username);
+}
+
+/// Asserts a rejected login: a 4xx API error, never a transport failure or 5xx.
+fn assert_rejected(result: Result<nakama_client::Session, Error>) {
+    assert_rejected_with(result, 400..500);
+}
+
+/// Asserts a rejected login whose HTTP status is in `statuses`.
+fn assert_rejected_with(
+    result: Result<nakama_client::Session, Error>,
+    statuses: std::ops::Range<u16>,
+) {
+    match result {
+        Err(Error::Api { status, .. }) => {
+            assert!(statuses.contains(&status), "status {status}");
+        }
+        other => panic!("expected an Error::Api in {statuses:?}, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn authenticate_apple_rejects_invalid_token() {
+    let result = client()
+        .authenticate_apple("invalid-apple-token", AuthOptions::default())
+        .await;
+    assert_rejected(result);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn authenticate_google_rejects_invalid_token() {
+    let result = client()
+        .authenticate_google("invalid-google-token", AuthOptions::default())
+        .await;
+    assert_rejected(result);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn authenticate_facebook_rejects_invalid_token() {
+    let result = client()
+        .authenticate_facebook("invalid-facebook-token", true, AuthOptions::default())
+        .await;
+    assert_rejected(result);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn authenticate_facebook_instant_game_rejects_invalid_token() {
+    let result = client()
+        .authenticate_facebook_instant_game("invalid-signed-info", AuthOptions::default())
+        .await;
+    // Unlike the other providers, Nakama 3.42 answers an invalid signature with
+    // 500 (DataLoss), not a 4xx.
+    assert_rejected_with(result, 500..501);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn authenticate_game_center_rejects_invalid_token() {
+    let creds = GameCenterCredentials {
+        player_id: "invalid-player".to_owned(),
+        bundle_id: "com.example.invalid".to_owned(),
+        timestamp_seconds: 1_700_000_000,
+        salt: "invalid-salt".to_owned(),
+        signature: "invalid-signature".to_owned(),
+        // Not an Apple host, so the server rejects it without fetching.
+        public_key_url: "https://example.invalid/key.cer".to_owned(),
+    };
+    let result = client()
+        .authenticate_game_center(creds, AuthOptions::default())
+        .await;
+    assert_rejected(result);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn authenticate_steam_rejects_invalid_token() {
+    let result = client()
+        .authenticate_steam("invalid-steam-token", false, AuthOptions::default())
+        .await;
+    assert_rejected(result);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn authenticate_rejects_unconfigured_provider() {
+    let result = client()
+        .authenticate(
+            "unconfigured-provider",
+            nakama_client::pbjson_types::Struct::default(),
+            AuthOptions::default(),
+        )
+        .await;
+    assert_rejected(result);
 }

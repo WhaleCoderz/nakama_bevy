@@ -9,16 +9,16 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 |---|---|---|---|---|---|
 | AddFriends | REST | addFriends |  |  | todo |
 | AddGroupUsers | REST | addGroupUsers |  |  | todo |
-| Authenticate | REST | — |  |  | todo |
-| AuthenticateApple | REST | authenticateApple |  |  | todo |
+| Authenticate | REST | — | `Client::authenticate` | `tests/auth.rs::authenticate_rejects_unconfigured_provider` | done |
+| AuthenticateApple | REST | authenticateApple | `Client::authenticate_apple` | `tests/auth.rs::authenticate_apple_rejects_invalid_token` | done |
 | AuthenticateCustom | REST | authenticateCustom | `Client::authenticate_custom` | `tests/auth.rs::custom_auth` | done |
 | AuthenticateDevice | REST | authenticateDevice | `Client::authenticate_device` | `tests/auth.rs::device_auth_creates_account` | done |
 | AuthenticateEmail | REST | authenticateEmail | `Client::authenticate_email` | `tests/auth.rs::email_auth` | done |
-| AuthenticateFacebook | REST | authenticateFacebook |  |  | todo |
-| AuthenticateFacebookInstantGame | REST | — |  |  | todo |
-| AuthenticateGameCenter | REST | authenticateGameCenter |  |  | todo |
-| AuthenticateGoogle | REST | authenticateGoogle |  |  | todo |
-| AuthenticateSteam | REST | authenticateSteam |  |  | todo |
+| AuthenticateFacebook | REST | authenticateFacebook | `Client::authenticate_facebook` | `tests/auth.rs::authenticate_facebook_rejects_invalid_token` | done |
+| AuthenticateFacebookInstantGame | REST | — | `Client::authenticate_facebook_instant_game` | `tests/auth.rs::authenticate_facebook_instant_game_rejects_invalid_token` | done |
+| AuthenticateGameCenter | REST | authenticateGameCenter | `Client::authenticate_game_center` | `tests/auth.rs::authenticate_game_center_rejects_invalid_token` | done |
+| AuthenticateGoogle | REST | authenticateGoogle | `Client::authenticate_google` | `tests/auth.rs::authenticate_google_rejects_invalid_token` | done |
+| AuthenticateSteam | REST | authenticateSteam | `Client::authenticate_steam` | `tests/auth.rs::authenticate_steam_rejects_invalid_token` | done |
 | BanGroupUsers | REST | banGroupUsers |  |  | todo |
 | BlockFriends | REST | blockFriends |  |  | todo |
 | CreateGroup | REST | createGroup |  |  | todo |

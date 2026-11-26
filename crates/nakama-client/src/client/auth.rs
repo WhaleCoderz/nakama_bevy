@@ -31,7 +31,7 @@ impl Default for AuthOptions {
 
 impl AuthOptions {
     /// Splits the options into query parameters and the body's `vars`.
-    fn into_parts(self) -> (Vec<(&'static str, String)>, HashMap<String, String>) {
+    pub(super) fn into_parts(self) -> (Vec<(&'static str, String)>, HashMap<String, String>) {
         let mut query = vec![("create", self.create.to_string())];
         if let Some(username) = self.username {
             query.push(("username", username));
@@ -94,7 +94,7 @@ impl Client {
 }
 
 /// Sends an authenticate request and parses the returned session.
-async fn authenticate<B: Serialize>(
+pub(super) async fn authenticate<B: Serialize>(
     inner: &Inner,
     route: &Route,
     query: &[(&str, String)],
