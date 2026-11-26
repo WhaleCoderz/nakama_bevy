@@ -53,7 +53,7 @@ pub(crate) async fn bearer_call<B: Serialize, T: DeserializeOwned>(
     let refreshed = ensure_fresh(inner, session).await?;
     let sent = session.token();
     match call(inner, route, query, body, Some(&sent)).await {
-        Err(Error::Api { status: 401, .. }) if !refreshed => {
+        Err(Error::Api { status: 401, .. }) if !refreshed && has_refresh_token(session) => {
             refresh_if_token_unchanged(inner, session, &sent).await?;
             let token = session.token();
             call(inner, route, query, body, Some(&token)).await
@@ -62,11 +62,19 @@ pub(crate) async fn bearer_call<B: Serialize, T: DeserializeOwned>(
     }
 }
 
+/// Without a refresh token there is nothing to refresh with.
+fn has_refresh_token(session: &Session) -> bool {
+    !session.refresh_token().is_empty()
+}
+
 /// Refreshes when the token is within the threshold of expiring. Returns
 /// whether this call sent a refresh request.
 async fn ensure_fresh(inner: &Inner, session: &Session) -> Result<bool, Error> {
     let threshold = inner.config.auto_refresh_threshold;
     if !session.expires_within(threshold, now_unix()) {
+        return Ok(false);
+    }
+    if !has_refresh_token(session) {
         return Ok(false);
     }
     if session.is_refresh_expired() {
@@ -394,5 +402,40 @@ mod tests {
             json_body(&fake.requests()[0]),
             json!({"token": old_refresh})
         );
+    }
+
+    fn session_without_refresh_token(exp_in: i64) -> Session {
+        let token = fake_jwt("user-1", "bob", now() + exp_in, &[]);
+        Session::restore(&token, "").unwrap()
+    }
+
+    #[tokio::test]
+    async fn expiring_without_refresh_token_calls_with_current_token() {
+        let fake = fake(|_| 200);
+        let session = session_without_refresh_token(5);
+
+        client(&fake).get_account(&session).await.unwrap();
+
+        assert_eq!(paths(&fake), [ACCOUNT_PATH]);
+        let expected = format!("Bearer {}", session.token());
+        let requests = fake.requests();
+        assert_eq!(
+            header(&requests[0], "Authorization"),
+            Some(expected.as_str())
+        );
+    }
+
+    #[tokio::test]
+    async fn unauthorized_without_refresh_token_is_returned() {
+        let fake = fake(|_| 401);
+        let session = session_without_refresh_token(3600);
+
+        let result = client(&fake).get_account(&session).await;
+
+        assert!(
+            matches!(result, Err(Error::Api { status: 401, .. })),
+            "got {result:?}"
+        );
+        assert_eq!(paths(&fake), [ACCOUNT_PATH]);
     }
 }
