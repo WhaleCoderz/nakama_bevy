@@ -1,5 +1,6 @@
 //! Client configuration and its defaults.
 
+use std::fmt;
 use std::time::Duration;
 
 /// Default server key, Nakama's out-of-the-box `socket.server_key`.
@@ -18,7 +19,9 @@ pub const DEFAULT_AUTO_REFRESH: bool = true;
 pub const DEFAULT_AUTO_REFRESH_THRESHOLD: Duration = Duration::from_secs(15);
 
 /// Connection settings of a [`Client`](crate::Client).
-#[derive(Debug, Clone)]
+///
+/// `Debug` redacts `server_key`.
+#[derive(Clone)]
 pub struct ClientConfig {
     /// Server key, sent as HTTP Basic credentials by authenticate and refresh calls.
     pub server_key: String,
@@ -50,6 +53,20 @@ impl Default for ClientConfig {
     }
 }
 
+impl fmt::Debug for ClientConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ClientConfig")
+            .field("server_key", &"<redacted>")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("use_ssl", &self.use_ssl)
+            .field("timeout", &self.timeout)
+            .field("auto_refresh", &self.auto_refresh)
+            .field("auto_refresh_threshold", &self.auto_refresh_threshold)
+            .finish()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,5 +81,18 @@ mod tests {
         assert_eq!(config.timeout, Duration::from_secs(10));
         assert!(config.auto_refresh);
         assert_eq!(config.auto_refresh_threshold, Duration::from_secs(15));
+    }
+
+    #[test]
+    fn config_debug_redacts_server_key() {
+        let config = ClientConfig {
+            server_key: "super-secret-key-123".to_owned(),
+            host: "nakama.example.com".to_owned(),
+            ..ClientConfig::default()
+        };
+        let shown = format!("{config:?}");
+        assert!(!shown.contains("super-secret-key-123"), "{shown}");
+        assert!(shown.contains("<redacted>"), "{shown}");
+        assert!(shown.contains("nakama.example.com"), "{shown}");
     }
 }
