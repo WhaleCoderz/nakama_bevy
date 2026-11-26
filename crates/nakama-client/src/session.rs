@@ -45,7 +45,6 @@ impl fmt::Debug for SessionData {
 
 struct Inner {
     data: RwLock<Arc<SessionData>>,
-    #[allow(dead_code)] // read via `refresh_lock()` once the client pipeline lands
     refresh_lock: tokio::sync::Mutex<()>,
 }
 
@@ -164,8 +163,6 @@ impl Session {
             .is_some_and(|exp| exp <= unix_secs)
     }
 
-    // Used by the client pipeline in later tasks; remove the allow once wired.
-    #[allow(dead_code)]
     pub(crate) fn expires_within(&self, window: Duration, now_unix: i64) -> bool {
         let window = i64::try_from(window.as_secs()).unwrap_or(i64::MAX);
         self.data().expires_at <= now_unix.saturating_add(window)
@@ -177,14 +174,12 @@ impl Session {
         *guard = Arc::new(data);
     }
 
-    // Used by the client pipeline in later tasks; remove the allow once wired.
-    #[allow(dead_code)]
     pub(crate) fn refresh_lock(&self) -> &tokio::sync::Mutex<()> {
         &self.inner.refresh_lock
     }
 }
 
-fn now_unix() -> i64 {
+pub(crate) fn now_unix() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))

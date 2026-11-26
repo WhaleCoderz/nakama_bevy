@@ -1,8 +1,9 @@
 //! Healthcheck, session refresh/logout and account endpoints.
 
-use super::request::{NO_BODY, call, call_unit};
-use super::{Client, Inner};
-use crate::{Error, Session, SessionData, api, routes};
+use super::Client;
+use super::refresh::{bearer_call, refresh};
+use super::request::{NO_BODY, call_unit};
+use crate::{Error, Session, api, routes};
 use std::collections::HashMap;
 use std::future::Future;
 
@@ -61,29 +62,9 @@ impl Client {
     ) -> impl Future<Output = Result<api::Account, Error>> + Send + use<> {
         let session = session.clone();
         self.run(move |inner| async move {
-            let token = session.token();
-            call(&inner, &routes::GET_ACCOUNT, &[], NO_BODY, Some(&token)).await
+            bearer_call(&inner, &routes::GET_ACCOUNT, &[], NO_BODY, &session).await
         })
     }
-}
-
-/// Refreshes `session` in place and broadcasts it on `session_refreshed`.
-async fn refresh(
-    inner: &Inner,
-    session: &Session,
-    vars: HashMap<String, String>,
-) -> Result<(), Error> {
-    let body = api::SessionRefreshRequest {
-        token: session.refresh_token(),
-        vars,
-    };
-    let response: api::Session =
-        call(inner, &routes::SESSION_REFRESH, &[], Some(&body), None).await?;
-    let fresh = Session::from_api(response)?;
-    session.replace(SessionData::clone(&fresh.data()));
-    // An error only means nobody is subscribed, which is fine.
-    let _ = inner.session_refreshed.send(session.clone());
-    Ok(())
 }
 
 #[cfg(test)]

@@ -2,6 +2,7 @@
 
 mod account;
 mod auth;
+mod refresh;
 mod request;
 
 pub use auth::AuthOptions;
