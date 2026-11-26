@@ -1,0 +1,26 @@
+---
+name: port-nakama-method
+description: Use when implementing a Nakama REST endpoint or realtime message in nakama-client, porting it from nakama-cpp, or marking a PARITY.md row done.
+---
+
+# Port a Nakama method
+
+Repeat these steps for every endpoint or message. Pick the next `todo` row in `PARITY.md`.
+
+1. **Find the contract.** Look up the route const in `crates/nakama-client/src/generated/routes.rs` and the request and response messages in `proto/api/api.proto` (or `proto/rtapi/realtime.proto`). Parameters follow every proto field, even ones nakama-cpp omits.
+2. **Find the reference.** Read the nakama-cpp interface doc comment, implementation and test (the `nakama-cpp` column names the method). If nakama-cpp lacks it (`—`), use nakama-dotnet or nakama-js and the proto/swagger.
+3. **Write the tests first.**
+   - Unit test with the fake transport (`src/testing.rs`): assert route, method, query, body and auth header.
+   - If the test server can exercise it, add an `#[ignore]` integration test in `crates/nakama-client/tests/`.
+   - Endpoints needing real credentials (social logins, purchase and subscription validation): never commit credentials or receipts. Against the server, assert that an invalid token or receipt gives `Error::Api` with a 4xx status.
+   - Run the tests and see them fail.
+4. **Implement** as a `Client` method, copying the template:
+   - Bearer endpoint: `src/client/account.rs` (`get_account`), using `bearer_call`. It auto-refreshes the session and retries once on 401.
+   - Basic-auth endpoint: `src/client/auth.rs` (`authenticate_device`).
+   - Signature: `-> impl Future<Output = Result<T, Error>> + Send + use<>`. Take `&self` and borrowed args, clone or own everything before the `self.run(move |inner| async move { ... })` call.
+   - Why `use<>`: in edition 2024, return-position `impl Trait` captures every in-scope lifetime. `use<>` plus owned args makes the future `'static`, so it can be spawned and polled off the tokio runtime.
+   - `session_logout` deliberately does not auto-refresh: a refresh before logout is pointless.
+   - Put each method in the file for its area (`auth.rs`, `link.rs`, `account.rs`, ...). Keep files under 800 lines.
+5. **Document.** Write rustdoc on the method and mention the nakama-cpp name.
+6. **Update `PARITY.md`.** Set the Rust cell (`` `Client::method` ``), the Test cell (`` `tests/file.rs::test_name` `` or the unit test path) and status `done`.
+7. **Verify.** Run every command in the AGENTS.md Commands section. Then commit with a conventional message.

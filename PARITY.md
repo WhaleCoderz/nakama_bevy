@@ -1,0 +1,149 @@
+# Parity
+
+One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per field of the `oneof message` in `Envelope` (`realtime.proto`, 50). `cargo xtask parity` fails if a row is missing, duplicated or unknown, if a status is invalid, or if a `done` row lacks its Rust or Test cell.
+
+- `nakama-cpp`: the matching nakama-cpp method or listener callback, or `—` when nakama-cpp lacks it.
+- `Status`: `todo`, `done`, or `n/a` (the Rust cell must say why).
+
+| Name | Kind | nakama-cpp | Rust | Test | Status |
+|---|---|---|---|---|---|
+| AddFriends | REST | addFriends |  |  | todo |
+| AddGroupUsers | REST | addGroupUsers |  |  | todo |
+| Authenticate | REST | — |  |  | todo |
+| AuthenticateApple | REST | authenticateApple |  |  | todo |
+| AuthenticateCustom | REST | authenticateCustom | `Client::authenticate_custom` | `tests/auth.rs::custom_auth` | done |
+| AuthenticateDevice | REST | authenticateDevice | `Client::authenticate_device` | `tests/auth.rs::device_auth_creates_account` | done |
+| AuthenticateEmail | REST | authenticateEmail | `Client::authenticate_email` | `tests/auth.rs::email_auth` | done |
+| AuthenticateFacebook | REST | authenticateFacebook |  |  | todo |
+| AuthenticateFacebookInstantGame | REST | — |  |  | todo |
+| AuthenticateGameCenter | REST | authenticateGameCenter |  |  | todo |
+| AuthenticateGoogle | REST | authenticateGoogle |  |  | todo |
+| AuthenticateSteam | REST | authenticateSteam |  |  | todo |
+| BanGroupUsers | REST | banGroupUsers |  |  | todo |
+| BlockFriends | REST | blockFriends |  |  | todo |
+| CreateGroup | REST | createGroup |  |  | todo |
+| DeleteAccount | REST | deleteAccount |  |  | todo |
+| DeleteFriends | REST | deleteFriends |  |  | todo |
+| DeleteGroup | REST | deleteGroup |  |  | todo |
+| DeleteLeaderboardRecord | REST | deleteLeaderboardRecord |  |  | todo |
+| DeleteNotifications | REST | deleteNotifications |  |  | todo |
+| DeleteStorageObjects | REST | deleteStorageObjects |  |  | todo |
+| DeleteTournamentRecord | REST | — |  |  | todo |
+| DemoteGroupUsers | REST | demoteGroupUsers |  |  | todo |
+| Event | REST | — |  |  | todo |
+| GetAccount | REST | getAccount | `Client::get_account` | `tests/account.rs::get_account_has_device` | done |
+| GetMatchmakerStats | REST | — |  |  | todo |
+| GetSubscription | REST | — |  |  | todo |
+| GetUsers | REST | getUsers |  |  | todo |
+| Healthcheck | REST | — | `Client::healthcheck` | `tests/auth.rs::healthcheck_ok` | done |
+| ImportFacebookFriends | REST | importFacebookFriends |  |  | todo |
+| ImportSteamFriends | REST | — |  |  | todo |
+| JoinGroup | REST | joinGroup |  |  | todo |
+| JoinTournament | REST | joinTournament |  |  | todo |
+| KickGroupUsers | REST | kickGroupUsers |  |  | todo |
+| LeaveGroup | REST | leaveGroup |  |  | todo |
+| Link | REST | — |  |  | todo |
+| LinkApple | REST | linkApple |  |  | todo |
+| LinkCustom | REST | linkCustom |  |  | todo |
+| LinkDevice | REST | linkDevice |  |  | todo |
+| LinkEmail | REST | linkEmail |  |  | todo |
+| LinkFacebook | REST | linkFacebook |  |  | todo |
+| LinkFacebookInstantGame | REST | — |  |  | todo |
+| LinkGameCenter | REST | linkGameCenter |  |  | todo |
+| LinkGoogle | REST | linkGoogle |  |  | todo |
+| LinkSteam | REST | linkSteam |  |  | todo |
+| ListChannelMessages | REST | listChannelMessages |  |  | todo |
+| ListFriends | REST | listFriends |  |  | todo |
+| ListFriendsOfFriends | REST | — |  |  | todo |
+| ListGroupUsers | REST | listGroupUsers |  |  | todo |
+| ListGroups | REST | listGroups |  |  | todo |
+| ListLeaderboardRecords | REST | listLeaderboardRecords |  |  | todo |
+| ListLeaderboardRecordsAroundOwner | REST | listLeaderboardRecordsAroundOwner |  |  | todo |
+| ListMatches | REST | listMatches |  |  | todo |
+| ListNotifications | REST | listNotifications |  |  | todo |
+| ListParties | REST | — |  |  | todo |
+| ListStorageObjects | REST | listStorageObjects |  |  | todo |
+| ListSubscriptions | REST | — |  |  | todo |
+| ListTournamentRecords | REST | listTournamentRecords |  |  | todo |
+| ListTournamentRecordsAroundOwner | REST | listTournamentRecordsAroundOwner |  |  | todo |
+| ListTournaments | REST | listTournaments |  |  | todo |
+| ListUserGroups | REST | listUserGroups |  |  | todo |
+| PromoteGroupUsers | REST | promoteGroupUsers |  |  | todo |
+| ReadStorageObjects | REST | readStorageObjects |  |  | todo |
+| RpcFunc | REST | rpc |  |  | todo |
+| SessionLogout | REST | sessionLogout | `Client::session_logout` | `tests/account.rs::logout_invalidates_refresh` | done |
+| SessionRefresh | REST | authenticateRefresh | `Client::session_refresh` | `tests/account.rs::refresh_returns_new_token` | done |
+| Unlink | REST | — |  |  | todo |
+| UnlinkApple | REST | unlinkApple |  |  | todo |
+| UnlinkCustom | REST | unlinkCustom |  |  | todo |
+| UnlinkDevice | REST | unlinkDevice |  |  | todo |
+| UnlinkEmail | REST | unlinkEmail |  |  | todo |
+| UnlinkFacebook | REST | unlinkFacebook |  |  | todo |
+| UnlinkFacebookInstantGame | REST | — |  |  | todo |
+| UnlinkGameCenter | REST | unlinkGameCenter |  |  | todo |
+| UnlinkGoogle | REST | unlinkGoogle |  |  | todo |
+| UnlinkSteam | REST | unlinkSteam |  |  | todo |
+| UpdateAccount | REST | updateAccount |  |  | todo |
+| UpdateGroup | REST | updateGroup |  |  | todo |
+| ValidatePurchase | REST | — |  |  | todo |
+| ValidatePurchaseApple | REST | — |  |  | todo |
+| ValidatePurchaseFacebookInstant | REST | — |  |  | todo |
+| ValidatePurchaseGoogle | REST | — |  |  | todo |
+| ValidatePurchaseHuawei | REST | — |  |  | todo |
+| ValidatePurchaseSamsung | REST | — |  |  | todo |
+| ValidateSubscription | REST | — |  |  | todo |
+| ValidateSubscriptionApple | REST | — |  |  | todo |
+| ValidateSubscriptionGoogle | REST | — |  |  | todo |
+| WriteLeaderboardRecord | REST | writeLeaderboardRecord |  |  | todo |
+| WriteStorageObjects | REST | writeStorageObjects |  |  | todo |
+| WriteTournamentRecord | REST | writeTournamentRecord |  |  | todo |
+| channel | Realtime | joinChat |  |  | todo |
+| channel_join | Realtime | joinChat |  |  | todo |
+| channel_leave | Realtime | leaveChat |  |  | todo |
+| channel_message | Realtime | onChannelMessage |  |  | todo |
+| channel_message_ack | Realtime | writeChatMessage |  |  | todo |
+| channel_message_send | Realtime | writeChatMessage |  |  | todo |
+| channel_message_update | Realtime | updateChatMessage |  |  | todo |
+| channel_message_remove | Realtime | removeChatMessage |  |  | todo |
+| channel_presence_event | Realtime | onChannelPresence |  |  | todo |
+| error | Realtime | onError |  |  | todo |
+| match | Realtime | joinMatch |  |  | todo |
+| match_create | Realtime | createMatch |  |  | todo |
+| match_data | Realtime | onMatchData |  |  | todo |
+| match_data_send | Realtime | sendMatchData |  |  | todo |
+| match_join | Realtime | joinMatch, joinMatchByToken |  |  | todo |
+| match_leave | Realtime | leaveMatch |  |  | todo |
+| match_presence_event | Realtime | onMatchPresence |  |  | todo |
+| matchmaker_add | Realtime | addMatchmaker |  |  | todo |
+| matchmaker_matched | Realtime | onMatchmakerMatched |  |  | todo |
+| matchmaker_remove | Realtime | removeMatchmaker |  |  | todo |
+| matchmaker_ticket | Realtime | addMatchmaker |  |  | todo |
+| notifications | Realtime | onNotifications |  |  | todo |
+| rpc | Realtime | rpc |  |  | todo |
+| status | Realtime | followUsers |  |  | todo |
+| status_follow | Realtime | followUsers |  |  | todo |
+| status_presence_event | Realtime | onStatusPresence |  |  | todo |
+| status_unfollow | Realtime | unfollowUsers |  |  | todo |
+| status_update | Realtime | updateStatus |  |  | todo |
+| stream_data | Realtime | onStreamData |  |  | todo |
+| stream_presence_event | Realtime | onStreamPresence |  |  | todo |
+| ping | Realtime | setHeartbeatIntervalMs |  |  | todo |
+| pong | Realtime | — |  |  | todo |
+| party | Realtime | onParty |  |  | todo |
+| party_create | Realtime | createParty |  |  | todo |
+| party_join | Realtime | joinParty |  |  | todo |
+| party_leave | Realtime | leaveParty |  |  | todo |
+| party_promote | Realtime | promotePartyMember |  |  | todo |
+| party_leader | Realtime | onPartyLeader |  |  | todo |
+| party_accept | Realtime | acceptPartyMember |  |  | todo |
+| party_remove | Realtime | removePartyMember |  |  | todo |
+| party_close | Realtime | closeParty, onPartyClosed |  |  | todo |
+| party_join_request_list | Realtime | listPartyJoinRequests |  |  | todo |
+| party_join_request | Realtime | onPartyJoinRequest |  |  | todo |
+| party_matchmaker_add | Realtime | addMatchmakerParty |  |  | todo |
+| party_matchmaker_remove | Realtime | removeMatchmakerParty |  |  | todo |
+| party_matchmaker_ticket | Realtime | onPartyMatchmakerTicket |  |  | todo |
+| party_data | Realtime | onPartyData |  |  | todo |
+| party_data_send | Realtime | sendPartyData |  |  | todo |
+| party_presence_event | Realtime | onPartyPresence |  |  | todo |
+| party_update | Realtime | — |  |  | todo |
