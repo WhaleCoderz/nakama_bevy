@@ -2,10 +2,12 @@
 
 mod account;
 mod auth;
+mod auth_social;
 mod refresh;
 mod request;
 
 pub use auth::AuthOptions;
+pub use auth_social::GameCenterCredentials;
 
 use crate::runtime::Runtime;
 use crate::transport::{HttpTransport, ReqwestTransport};
