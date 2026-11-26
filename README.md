@@ -71,6 +71,10 @@ Apps built on `NativeActivity` cannot provide that context the same way. nakama-
 
 `cargo xtask itest` starts a Nakama 3.42 server in Docker, runs the integration tests and the login example against it, then tears it down.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Participation is governed by the [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
+
 ## License
 
 Licensed under either of MIT or Apache-2.0, at your option. See `LICENSE-MIT`, `LICENSE-APACHE` and `NOTICE`.

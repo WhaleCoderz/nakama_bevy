@@ -1,0 +1,22 @@
+name: Feature request
+description: Suggest an addition or a missing Nakama API
+labels: [enhancement]
+body:
+  - type: input
+    id: api
+    attributes:
+      label: Nakama API or PARITY.md row
+      description: Which Nakama API, endpoint, realtime message or PARITY.md row does this concern?
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you need and why?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed API or behaviour
+      description: Optional.

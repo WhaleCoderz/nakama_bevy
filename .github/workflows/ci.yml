@@ -100,3 +100,28 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: rustup target add aarch64-apple-ios
       - run: cargo build --target aarch64-apple-ios -p nakama-client -p bevy_nakama
+
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+      # Starts the test server, runs cargo llvm-cov with the 80% line gate, then tears the server down.
+      - run: cargo xtask coverage
+
+  commits:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo xtask commits origin/${{ github.base_ref }}

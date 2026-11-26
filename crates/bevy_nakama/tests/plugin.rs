@@ -141,11 +141,16 @@ fn slow_request_does_not_block_frame() {
         spawn_login(&mut commands, &nakama, "device-0001");
     });
 
+    // A blocking implementation would complete about one frame while the
+    // 300 ms request is pending. Counting frames instead of timing each one
+    // keeps the test stable under slow (instrumented) builds.
     let started = Instant::now();
+    let mut frames_while_pending = 0;
     while outcome_count(&mut app) == 0 {
-        let frame = Instant::now();
         app.update();
-        assert!(frame.elapsed() < Duration::from_millis(50), "frame blocked");
+        if outcome_count(&mut app) == 0 {
+            frames_while_pending += 1;
+        }
         std::thread::sleep(Duration::from_millis(5));
         assert!(
             started.elapsed() < Duration::from_secs(5),
@@ -153,6 +158,10 @@ fn slow_request_does_not_block_frame() {
         );
     }
     assert!(started.elapsed() >= Duration::from_millis(250));
+    assert!(
+        frames_while_pending >= 10,
+        "only {frames_while_pending} frames completed while the request was pending"
+    );
 }
 
 #[test]

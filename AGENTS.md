@@ -12,7 +12,7 @@ An unofficial, community Nakama client for Bevy, ported from `heroiclabs/nakama-
 
 - `crates/nakama-client/`: the core client. No Bevy dependency. Endpoints live in `src/client/`, generated code in `src/generated/`.
 - `crates/bevy_nakama/`: the Bevy plugin. Generic bridge from client futures to entity events. No per-endpoint code.
-- `xtask/`: `codegen`, `itest`, `parity`.
+- `xtask/`: `codegen`, `itest`, `parity`, `coverage`, `commits`.
 - `proto/`: pinned protos and REST swagger. Do not edit.
 - `tests/server/`: Docker test server for integration tests.
 
@@ -29,7 +29,8 @@ cargo xtask itest        # ignored integration tests + login example; needs Dock
 cargo xtask codegen      # regenerate src/generated/
 cargo xtask parity       # PARITY.md must match the protos
 cargo deny check         # CI-enforced
-cargo llvm-cov --workspace --ignore-filename-regex '(src/generated/|xtask/)' --fail-under-lines 80 -- --include-ignored   # CI-enforced; test server must be up
+cargo xtask coverage     # CI-enforced; starts the test server, then runs cargo llvm-cov (>= 80% lines, excluding src/generated/ and xtask/)
+cargo xtask commits <base>   # lint commit subjects in <base>..HEAD, e.g. `main`; CI-enforced on PRs
 ```
 
 ## Rules
