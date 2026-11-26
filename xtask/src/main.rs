@@ -1,10 +1,28 @@
 //! Developer automation entry point (`cargo xtask <subcommand>`).
 
-const USAGE: &str = "usage: cargo xtask <subcommand>\n\nNo subcommands are available yet.";
+mod codegen;
+mod routes_gen;
 
-fn main() {
+use std::process::ExitCode;
+
+const USAGE: &str = "usage: cargo xtask <subcommand>\n\nsubcommands:\n  codegen    regenerate protocol types and the REST route table";
+
+fn main() -> ExitCode {
     match std::env::args().nth(1).as_deref() {
-        Some(unknown) => println!("unknown subcommand `{unknown}`\n\n{USAGE}"),
-        None => println!("{USAGE}"),
+        Some("codegen") => match codegen::run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("codegen failed: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        Some(unknown) => {
+            eprintln!("unknown subcommand `{unknown}`\n\n{USAGE}");
+            ExitCode::from(2)
+        }
+        None => {
+            eprintln!("{USAGE}");
+            ExitCode::from(2)
+        }
     }
 }
