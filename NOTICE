@@ -1,0 +1,15 @@
+nakama_bevy
+Copyright (c) 2026 nakama_bevy contributors
+
+This project is an unofficial community client. "Nakama" is a trademark of
+Heroic Labs. This project is not affiliated with or endorsed by Heroic Labs.
+
+This product includes software and specifications developed by Heroic Labs,
+licensed under the Apache License, Version 2.0:
+
+- Client behavior ported from heroiclabs/nakama-cpp
+  (https://github.com/heroiclabs/nakama-cpp)
+- Protocol Buffer definitions (.proto files) from heroiclabs/nakama-common
+  (https://github.com/heroiclabs/nakama-common)
+- REST API description (swagger) from heroiclabs/nakama
+  (https://github.com/heroiclabs/nakama)
