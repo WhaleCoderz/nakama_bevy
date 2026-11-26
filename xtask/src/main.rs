@@ -1,11 +1,12 @@
 //! Developer automation entry point (`cargo xtask <subcommand>`).
 
 mod codegen;
+mod itest;
 mod routes_gen;
 
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: cargo xtask <subcommand>\n\nsubcommands:\n  codegen    regenerate protocol types and the REST route table";
+const USAGE: &str = "usage: cargo xtask <subcommand>\n\nsubcommands:\n  codegen    regenerate protocol types and the REST route table\n  itest      run ignored integration tests against a Dockerised Nakama server";
 
 fn main() -> ExitCode {
     match std::env::args().nth(1).as_deref() {
@@ -16,6 +17,10 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Some("itest") => {
+            let test_args: Vec<String> = std::env::args().skip(2).filter(|a| a != "--").collect();
+            itest::run(&test_args)
+        }
         Some(unknown) => {
             eprintln!("unknown subcommand `{unknown}`\n\n{USAGE}");
             ExitCode::from(2)
