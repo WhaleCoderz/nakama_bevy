@@ -796,6 +796,8 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "nakama-client",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
