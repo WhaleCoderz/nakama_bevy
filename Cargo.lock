@@ -4637,6 +4637,7 @@ dependencies = [
  "pbjson-build",
  "prost",
  "prost-build",
+ "prost-types",
  "protox",
  "serde_json",
 ]

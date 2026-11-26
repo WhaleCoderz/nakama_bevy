@@ -13,6 +13,7 @@ workspace = true
 pbjson-build = "0.9"
 prost = "0.14"
 prost-build = "0.14"
+prost-types = "0.14"
 protox = "0.10"
 ctrlc = { version = "3", features = ["termination"] }
 serde_json = "1"
