@@ -1,0 +1,18 @@
+//! Unofficial Bevy plugin for the [Nakama](https://heroiclabs.com/nakama/) game server.
+//!
+//! This crate is **not** affiliated with or endorsed by Heroic Labs.
+//! "Nakama" is a trademark of Heroic Labs.
+
+mod resource;
+mod session_events;
+mod task;
+
+pub use resource::{Nakama, NakamaPlugin};
+pub use session_events::SessionRefreshed;
+pub use task::{NakamaCommandsExt, NakamaTaskDone};
+
+/// Everything needed to use Nakama from a Bevy app.
+pub mod prelude {
+    pub use crate::{Nakama, NakamaCommandsExt, NakamaPlugin, NakamaTaskDone, SessionRefreshed};
+    pub use nakama_client::{AuthOptions, ClientConfig, Error, Session};
+}

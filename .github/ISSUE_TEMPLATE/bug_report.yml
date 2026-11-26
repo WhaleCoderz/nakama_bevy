@@ -1,0 +1,53 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: input
+    id: crate-versions
+    attributes:
+      label: Crate versions
+      description: Versions of `bevy_nakama` and `nakama-client`.
+      placeholder: "bevy_nakama 0.1.0, nakama-client 0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: bevy-version
+    attributes:
+      label: Bevy version
+      placeholder: "0.20.1"
+    validations:
+      required: true
+  - type: input
+    id: nakama-version
+    attributes:
+      label: Nakama server version
+      placeholder: "3.42.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - Android
+        - iOS
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: What you did, what you expected and what happened instead. Include a minimal example if you can.
+    validations:
+      required: true
+  - type: checkboxes
+    id: secrets
+    attributes:
+      label: Secrets
+      options:
+        - label: I removed tokens, server keys and other credentials from everything I pasted here.
+          required: true
