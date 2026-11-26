@@ -4,7 +4,7 @@
 use crate::Error;
 use std::future::Future;
 use std::sync::Arc;
-use tokio::runtime::{Builder, Handle};
+use tokio::runtime::{Builder, Handle, RuntimeFlavor};
 
 /// Where the client spawns its work. Cheap to clone.
 #[derive(Clone)]
@@ -27,14 +27,20 @@ impl Drop for OwnedRuntime {
 }
 
 impl Runtime {
-    /// Borrows the current tokio runtime if there is one; otherwise starts a
-    /// one-worker runtime whose thread is named `nakama-client`.
+    /// Borrows the current tokio runtime if it is multi-thread; otherwise
+    /// starts a one-worker runtime whose thread is named `nakama-client`.
+    ///
+    /// A current-thread runtime is never borrowed: it only runs tasks while
+    /// its own thread is inside `block_on`, so requests driven from another
+    /// executor would never make progress.
     ///
     /// # Panics
     ///
     /// Panics if the OS cannot start the runtime's worker thread.
     pub(crate) fn new() -> Runtime {
-        if let Ok(handle) = Handle::try_current() {
+        if let Ok(handle) = Handle::try_current()
+            && handle.runtime_flavor() == RuntimeFlavor::MultiThread
+        {
             return Runtime {
                 handle,
                 _owned: None,
@@ -74,11 +80,33 @@ impl Runtime {
 mod tests {
     use super::*;
 
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn borrows_the_current_runtime() {
         let runtime = Runtime::new();
         assert!(runtime._owned.is_none());
         assert_eq!(runtime.spawn(async { 7 }).await, Ok(7));
+    }
+
+    #[test]
+    fn owns_a_runtime_inside_current_thread_runtime() {
+        let ambient = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let runtime = ambient.block_on(async { Runtime::new() });
+        assert!(runtime._owned.is_some());
+    }
+
+    #[test]
+    fn borrowed_runtime_shutdown_gives_internal_error() {
+        let ambient = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .build()
+            .unwrap();
+        let runtime = ambient.block_on(async { Runtime::new() });
+        assert!(runtime._owned.is_none());
+        drop(ambient);
+        let result = futures::executor::block_on(runtime.spawn(async { 7 }));
+        assert!(matches!(result, Err(Error::Internal(_))), "got {result:?}");
     }
 
     #[test]

@@ -27,10 +27,12 @@ pub(crate) struct Inner {
 ///
 /// Every endpoint returns a `Send + 'static` future that runs on any executor
 /// (tokio, Bevy's task pools, `futures::executor::block_on`): the request
-/// itself runs on the caller's tokio runtime if the client was built inside
-/// one, or on a small runtime the client owns. A request is sent when its
-/// future is first polled and then runs to completion even if the future is
-/// dropped.
+/// itself runs on the caller's tokio runtime if the client was built inside a
+/// multi-thread one, or otherwise on a small runtime the client owns. A
+/// borrowed multi-thread runtime ties the client to that runtime's lifetime:
+/// once it shuts down, calls return [`Error::Internal`]. A request is sent
+/// when its future is first polled and then runs to completion even if the
+/// future is dropped.
 #[derive(Clone)]
 pub struct Client {
     inner: Arc<Inner>,
@@ -149,6 +151,26 @@ mod tests {
         let fake = FakeHttpTransport::new(|_| json_response(200, serde_json::json!({})));
         let client = Client::with_transport(ClientConfig::default(), fake);
         assert_eq!(futures::executor::block_on(client.healthcheck()), Ok(()));
+    }
+
+    /// A current-thread runtime only runs tasks inside its own `block_on`, so
+    /// a client built in one must not depend on it.
+    #[test]
+    fn works_when_built_inside_an_idle_current_thread_runtime() {
+        let ambient = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let fake = FakeHttpTransport::new(|_| json_response(200, serde_json::json!({})));
+        let client =
+            ambient.block_on(async { Client::with_transport(ClientConfig::default(), fake) });
+
+        // This thread now runs synchronous code and never drives `ambient`.
+        let (done, result) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = done.send(futures::executor::block_on(client.healthcheck()));
+        });
+        let result = result.recv_timeout(Duration::from_secs(5));
+        assert_eq!(result, Ok(Ok(())), "the request never completed");
     }
 
     #[test]
