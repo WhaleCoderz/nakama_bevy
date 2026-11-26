@@ -1,7 +1,7 @@
 //! Healthcheck, session refresh/logout and account endpoints.
 
 use super::Client;
-use super::refresh::{bearer_call, refresh};
+use super::refresh::{bearer_call, bearer_call_unit, refresh};
 use super::request::{NO_BODY, call_unit};
 use crate::{Error, Session, api, routes};
 use std::collections::HashMap;
@@ -63,6 +63,75 @@ impl Client {
         let session = session.clone();
         self.run(move |inner| async move {
             bearer_call(&inner, &routes::GET_ACCOUNT, &[], NO_BODY, &session).await
+        })
+    }
+
+    /// Updates the account of the session's user. Only the fields set in
+    /// `update` change; `None` fields are left as they are.
+    ///
+    /// Equivalent to nakama-cpp `updateAccount`, which takes the fields one
+    /// by one. Build `update` with `Some(value.to_owned().into())`:
+    ///
+    /// ```
+    /// # use nakama_client::api;
+    /// let update = api::UpdateAccountRequest {
+    ///     display_name: Some("Ada".to_owned().into()),
+    ///     ..Default::default()
+    /// };
+    /// ```
+    pub fn update_account(
+        &self,
+        session: &Session,
+        update: api::UpdateAccountRequest,
+    ) -> impl Future<Output = Result<(), Error>> + Send + use<> {
+        let session = session.clone();
+        self.run(move |inner| async move {
+            bearer_call_unit(
+                &inner,
+                &routes::UPDATE_ACCOUNT,
+                &[],
+                Some(&update),
+                &session,
+            )
+            .await
+        })
+    }
+
+    /// Deletes the account of the session's user. This cannot be undone.
+    ///
+    /// Equivalent to nakama-cpp `deleteAccount`.
+    pub fn delete_account(
+        &self,
+        session: &Session,
+    ) -> impl Future<Output = Result<(), Error>> + Send + use<> {
+        let session = session.clone();
+        self.run(move |inner| async move {
+            bearer_call_unit(&inner, &routes::DELETE_ACCOUNT, &[], NO_BODY, &session).await
+        })
+    }
+
+    /// Fetches users by user id, username and Facebook id. Empty slices send
+    /// no query key; unknown users are left out of the result.
+    ///
+    /// Equivalent to nakama-cpp `getUsers`.
+    pub fn get_users(
+        &self,
+        session: &Session,
+        ids: &[&str],
+        usernames: &[&str],
+        facebook_ids: &[&str],
+    ) -> impl Future<Output = Result<api::Users, Error>> + Send + use<> {
+        let session = session.clone();
+        let query: Vec<(&str, String)> = [
+            ("ids", ids),
+            ("usernames", usernames),
+            ("facebook_ids", facebook_ids),
+        ]
+        .into_iter()
+        .flat_map(|(key, values)| values.iter().map(move |value| (key, (*value).to_owned())))
+        .collect();
+        self.run(move |inner| async move {
+            bearer_call(&inner, &routes::GET_USERS, &query, NO_BODY, &session).await
         })
     }
 }
@@ -156,5 +225,89 @@ mod tests {
             json_body(request),
             json!({"token": session.token(), "refresh_token": session.refresh_token()})
         );
+    }
+
+    fn query_pairs(request: &crate::transport::HttpRequest) -> Vec<(String, String)> {
+        url::Url::parse(&request.url)
+            .unwrap()
+            .query_pairs()
+            .into_owned()
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn get_users_repeats_query_keys() {
+        let fake = FakeHttpTransport::new(|_| json_response(200, json!({"users": []})));
+        let session = session();
+
+        client(&fake)
+            .get_users(&session, &["a", "b"], &["c"], &[])
+            .await
+            .unwrap();
+
+        let request = &fake.requests()[0];
+        let expected = [("ids", "a"), ("ids", "b"), ("usernames", "c")]
+            .map(|(k, v)| (k.to_owned(), v.to_owned()));
+        assert_eq!(request.method, HttpMethod::Get);
+        assert_eq!(
+            request.url.split('?').next(),
+            Some("http://127.0.0.1:7350/v2/user")
+        );
+        assert_eq!(query_pairs(request), expected);
+        let auth = format!("Bearer {}", session.token());
+        assert_eq!(header(request, "Authorization"), Some(auth.as_str()));
+    }
+
+    #[tokio::test]
+    async fn get_users_sends_no_query_for_empty_slices() {
+        let fake = FakeHttpTransport::new(|_| json_response(200, json!({})));
+
+        client(&fake)
+            .get_users(&session(), &[], &[], &[])
+            .await
+            .unwrap();
+
+        assert_eq!(fake.requests()[0].url, "http://127.0.0.1:7350/v2/user");
+    }
+
+    #[tokio::test]
+    async fn update_account_sends_put_body() {
+        let fake = FakeHttpTransport::new(|_| json_response(200, json!({})));
+        let session = session();
+        let update = api::UpdateAccountRequest {
+            display_name: Some("Bob".to_owned().into()),
+            location: Some("Porto".to_owned().into()),
+            ..Default::default()
+        };
+
+        client(&fake)
+            .update_account(&session, update)
+            .await
+            .unwrap();
+
+        let request = &fake.requests()[0];
+        let auth = format!("Bearer {}", session.token());
+        assert_eq!(request.method, HttpMethod::Put);
+        assert_eq!(request.url, "http://127.0.0.1:7350/v2/account");
+        assert_eq!(header(request, "Authorization"), Some(auth.as_str()));
+        assert_eq!(
+            json_body(request),
+            json!({"display_name": "Bob", "location": "Porto"})
+        );
+    }
+
+    #[tokio::test]
+    async fn delete_account_sends_bearer_delete() {
+        let fake = FakeHttpTransport::new(|_| json_response(200, json!({})));
+        let session = session();
+
+        client(&fake).delete_account(&session).await.unwrap();
+
+        let request = &fake.requests()[0];
+        let auth = format!("Bearer {}", session.token());
+        assert_eq!(request.method, HttpMethod::Delete);
+        assert_eq!(request.url, "http://127.0.0.1:7350/v2/account");
+        assert_eq!(header(request, "Authorization"), Some(auth.as_str()));
+        assert_eq!(request.body, None);
     }
 }
