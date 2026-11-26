@@ -3751,6 +3751,7 @@ dependencies = [
 name = "xtask"
 version = "0.1.0"
 dependencies = [
+ "ctrlc",
  "pbjson-build",
  "prost",
  "prost-build",

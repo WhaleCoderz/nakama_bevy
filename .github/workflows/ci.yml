@@ -56,3 +56,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo xtask codegen
       - run: git diff --exit-code
+      - name: Fail on untracked or modified generated files
+        run: test -z "$(git status --porcelain)"
+
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo xtask itest
