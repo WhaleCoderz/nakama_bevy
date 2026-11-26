@@ -25,6 +25,8 @@ enum Source {
 }
 
 /// Adds the [`Nakama`] resource, task polling and [`SessionRefreshed`] messages.
+///
+/// Requires Bevy's `TaskPoolPlugin` (in `DefaultPlugins` and `MinimalPlugins`), because requests run on `IoTaskPool`.
 pub struct NakamaPlugin {
     source: Mutex<Option<Source>>,
 }
