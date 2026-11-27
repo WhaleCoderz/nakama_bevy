@@ -4,7 +4,9 @@ use super::{ConnectFuture, ConnectRequest, Frame, FrameSink, FrameStream, Socket
 use crate::{Error, GrpcCode};
 use futures_util::{SinkExt, StreamExt};
 use std::future::ready;
+use std::net::SocketAddr;
 use std::sync::Arc;
+use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 use tokio_websockets::{ClientBuilder, CloseCode, Connector, Message};
 
@@ -23,7 +25,45 @@ impl SocketTransport for WebSocketsTransport {
     }
 }
 
+/// Resolves the host and dials what it resolves to. The library's own
+/// `connect` dials only the first address, so a refused `::1` would hide a
+/// server listening on 127.0.0.1.
 async fn open(request: ConnectRequest) -> Result<(FrameSink, FrameStream), Error> {
+    let (host, port) = host_and_port(&request.url)?;
+    let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), port))
+        .await
+        .map_err(|_| map_error(tokio_websockets::Error::CannotResolveHost))?
+        .collect();
+    open_on(&addrs, &host, request).await
+}
+
+/// The host and port to dial, read as tokio-websockets reads them: IPv6
+/// without brackets, and the scheme's port by default. Errors never quote
+/// the URL.
+fn host_and_port(url: &str) -> Result<(String, u16), Error> {
+    let url = url::Url::parse(url).map_err(|_| invalid_url())?;
+    if !matches!(url.scheme(), "ws" | "wss") {
+        return Err(map_error(tokio_websockets::Error::UnsupportedScheme));
+    }
+    let host = url.host_str().ok_or_else(invalid_url)?;
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    let port = url.port_or_known_default().ok_or_else(invalid_url)?;
+    Ok((host.to_owned(), port))
+}
+
+fn invalid_url() -> Error {
+    Error::Transport("invalid socket URL".into())
+}
+
+/// Opens the connection over the first of `addrs` that accepts a TCP
+/// connection, in order, as `TcpStream::connect` dials an address list:
+/// when none does, the error is the last address's. `host` names the server
+/// for TLS.
+async fn open_on(
+    addrs: &[SocketAddr],
+    host: &str,
+    request: ConnectRequest,
+) -> Result<(FrameSink, FrameStream), Error> {
     let connector = if request.url.starts_with("wss://") {
         let tls = match request.tls {
             Some(tls) => tls,
@@ -37,12 +77,12 @@ async fn open(request: ConnectRequest) -> Result<(FrameSink, FrameStream), Error
     // never reaches an error string.
     let builder = ClientBuilder::new()
         .uri(&request.url)
-        .map_err(|_| Error::Transport("invalid socket URL".into()))?;
-    let (socket, _) = builder
-        .connector(&connector)
-        .connect()
+        .map_err(|_| invalid_url())?;
+    let tcp = TcpStream::connect(addrs)
         .await
-        .map_err(map_error)?;
+        .map_err(|error| map_error(error.into()))?;
+    let stream = connector.wrap(host, tcp).await.map_err(map_error)?;
+    let (socket, _) = builder.connect_on(stream).await.map_err(map_error)?;
     let (sink, stream) = socket.split();
     let sink = sink
         .sink_map_err(map_error)

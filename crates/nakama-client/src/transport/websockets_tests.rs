@@ -1,9 +1,10 @@
 use super::*;
 use crate::{Error, GrpcCode};
 use futures_util::{SinkExt, StreamExt};
+use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
 use tokio_websockets::{CloseCode, Message, ServerBuilder};
 
 fn request(url: String, timeout: Duration) -> ConnectRequest {
@@ -71,6 +72,99 @@ async fn websockets_transport_round_trips_against_a_local_server() {
             reason: "bye".into()
         }
     );
+}
+
+/// Accepts one WebSocket on `listener` and echoes its first message.
+fn spawn_echo_server(listener: TcpListener) {
+    tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        let (_, mut ws) = ServerBuilder::new().accept(stream).await.unwrap();
+        let echo = ws.next().await.unwrap().unwrap();
+        ws.send(echo).await.unwrap();
+        while ws.next().await.is_some() {}
+    });
+}
+
+async fn assert_echoes(conn: (FrameSink, FrameStream)) {
+    let (mut sink, mut stream) = conn;
+    sink.send(Frame::Binary(vec![7])).await.unwrap();
+    assert_eq!(
+        stream.next().await.unwrap().unwrap(),
+        Frame::Binary(vec![7])
+    );
+}
+
+/// QA Important 2: `localhost` may resolve to `::1` first, while the server
+/// listens on 127.0.0.1 only. The socket must reach it, as HTTP does.
+#[tokio::test]
+async fn localhost_reaches_a_server_listening_on_ipv4_only() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    spawn_echo_server(listener);
+    let url = format!("ws://localhost:{port}/ws?token=SECRET");
+    let conn = WebSocketsTransport
+        .connect(request(url, Duration::from_secs(5)))
+        .await;
+    assert_echoes(conn.expect("connect must succeed")).await;
+}
+
+/// A local address with nothing listening on it.
+async fn closed_port() -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    listener.local_addr().unwrap()
+}
+
+#[tokio::test]
+async fn refused_address_falls_through_to_the_next() {
+    let refused = closed_port().await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let listening = listener.local_addr().unwrap();
+    spawn_echo_server(listener);
+    let url = format!("ws://127.0.0.1:{}/ws?token=SECRET", listening.port());
+    let request = request(url, Duration::from_secs(5));
+    let conn = open_on(&[refused, listening], "127.0.0.1", request).await;
+    assert_echoes(conn.expect("connect must succeed")).await;
+}
+
+/// The error is what dialling the last address alone gives, as
+/// `TcpStream::connect` reports for an address list, and has no token.
+#[tokio::test]
+async fn every_address_refused_returns_the_last_error_without_the_token() {
+    let first = closed_port().await;
+    let last = closed_port().await;
+    let expected = TcpStream::connect(last).await.unwrap_err().to_string();
+    let url = format!("ws://127.0.0.1:{}/ws?token=SECRET", last.port());
+    let request = request(url, Duration::from_secs(5));
+    let error = open_on(&[first, last], "127.0.0.1", request).await.err();
+    let error = error.expect("connect must fail");
+    assert_eq!(error, Error::Transport(expected));
+    let text = format!("{error:?} {error}");
+    assert!(!text.contains("SECRET"), "{text}");
+}
+
+/// A label longer than DNS allows (63 octets) fails to resolve without a
+/// network query, so the resolve error is reached deterministically.
+#[tokio::test]
+async fn unresolvable_host_keeps_the_library_error() {
+    let url = format!("ws://{}.example:7350/ws?token=SECRET", "a".repeat(64));
+    let result = WebSocketsTransport
+        .connect(request(url, Duration::from_secs(5)))
+        .await;
+    let expected = tokio_websockets::Error::CannotResolveHost.to_string();
+    assert_eq!(result.err(), Some(Error::Transport(expected)));
+}
+
+#[test]
+fn host_and_port_reads_the_url_as_the_library_does() {
+    let ipv6 = host_and_port("ws://[::1]:7350/ws?token=SECRET");
+    assert_eq!(ipv6, Ok(("::1".to_owned(), 7350)));
+    let default_port = host_and_port("wss://example.com/ws?token=SECRET");
+    assert_eq!(default_port, Ok(("example.com".to_owned(), 443)));
+    let scheme = host_and_port("http://example.com:80/ws?token=SECRET");
+    let unsupported = tokio_websockets::Error::UnsupportedScheme.to_string();
+    assert_eq!(scheme, Err(Error::Transport(unsupported)));
+    let invalid = host_and_port("ws://exa mple.com/ws?token=SECRET");
+    assert_eq!(invalid, Err(Error::Transport("invalid socket URL".into())));
 }
 
 #[tokio::test]
