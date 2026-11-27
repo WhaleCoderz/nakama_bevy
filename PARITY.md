@@ -127,7 +127,7 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | status_update | Realtime | updateStatus |  |  | todo |
 | stream_data | Realtime | onStreamData |  |  | todo |
 | stream_presence_event | Realtime | onStreamPresence |  |  | todo |
-| ping | Realtime | setHeartbeatIntervalMs | `Socket::ping` | `src/socket/driver.rs::tests::idle_interval_sends_one_ping` | done |
+| ping | Realtime | setHeartbeatIntervalMs | `Socket::ping` | `src/socket/driver_tests.rs::idle_interval_sends_one_ping` | done |
 | pong | Realtime | — | `Socket::ping` (reply) | `src/socket/tests.rs::reply_resolves_the_request_with_its_cid` | done |
 | party | Realtime | onParty |  |  | todo |
 | party_create | Realtime | createParty |  |  | todo |

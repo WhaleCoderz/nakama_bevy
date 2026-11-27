@@ -1,0 +1,472 @@
+//! Tests of the connection driver. The heartbeat tests run `drive` in the
+//! test's own runtime under a paused clock (ruling R8).
+
+use super::*;
+use crate::realtime::{Match, MatchCreate, MatchDataSend, Ping, Pong};
+use crate::testing::FakeSocketTransport;
+use crate::transport::{ConnectRequest, SocketTransport};
+use futures_util::{sink, stream};
+use tokio::task::JoinHandle;
+
+const INTERVAL: Duration = Duration::from_secs(5);
+/// More pongs than any test needs. A heartbeat whose wake time stays in
+/// the past would ping forever and keep a paused clock from advancing,
+/// so the responder panics instead, and the test fails rather than hangs.
+const MAX_PONGS: usize = 1_000;
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
+
+fn context(
+    heartbeat_interval: Option<Duration>,
+    events: broadcast::Sender<RealtimeEvent>,
+) -> DriverContext {
+    DriverContext {
+        protocol: Protocol::Protobuf,
+        request_timeout: REQUEST_TIMEOUT,
+        heartbeat_interval,
+        next_cid: Arc::new(AtomicU64::new(1)),
+        events,
+    }
+}
+
+/// A connection whose stream ends at once, with no close frame.
+fn ending_connection() -> (FrameSink, FrameStream) {
+    let sink = sink::drain().sink_map_err(|never| match never {});
+    (Box::pin(sink), Box::pin(stream::empty()))
+}
+
+fn heartbeat_failure() -> DisconnectInfo {
+    DisconnectInfo {
+        code: 4000,
+        reason: "Heartbeat failure".into(),
+        remote: false,
+    }
+}
+
+/// Frames that arrived while the driver was not running. Its stream hands
+/// them out when polled but never wakes the driver, so the driver sees
+/// them only once something else wakes it, together with whatever else
+/// became ready meanwhile. That is how the socket and an overdue timer are
+/// both ready when an app resumes from the background. Like a real
+/// socket, it draws on the task's cooperative budget. Envelopes carry
+/// `cid` "1".
+#[derive(Clone, Default)]
+struct Backlog(Arc<std::sync::Mutex<VecDeque<Frame>>>);
+
+impl Backlog {
+    fn push(&self, message: envelope::Message) {
+        let envelope = Envelope {
+            cid: "1".into(),
+            message: Some(message),
+        };
+        self.push_frame(codec::encode(Protocol::Protobuf, &envelope).unwrap());
+    }
+
+    fn push_frame(&self, frame: Frame) {
+        self.0.lock().unwrap().push_back(frame);
+    }
+
+    fn stream(&self) -> FrameStream {
+        let queue = Arc::clone(&self.0);
+        Box::pin(stream::poll_fn(move |cx| {
+            let coop = std::task::ready!(tokio::task::coop::poll_proceed(cx));
+            match queue.lock().unwrap().pop_front() {
+                Some(frame) => {
+                    coop.made_progress();
+                    std::task::Poll::Ready(Some(Ok(frame)))
+                }
+                // Pending registers no waker, on purpose.
+                None => std::task::Poll::Pending,
+            }
+        }))
+    }
+}
+
+/// A driver running in the test's own runtime, so a paused clock reaches
+/// its timers, over the halves of a fake connection.
+struct Harness {
+    fake: Arc<FakeSocketTransport>,
+    commands: mpsc::Sender<Command>,
+    events: broadcast::Receiver<RealtimeEvent>,
+    next_cid: Arc<AtomicU64>,
+    driver: JoinHandle<()>,
+    start: Instant,
+}
+
+impl Harness {
+    async fn start(heartbeat_interval: Option<Duration>) -> Harness {
+        Harness::launch(heartbeat_interval, None).await
+    }
+
+    /// Like [`Harness::start`], but the driver reads `stream` instead of
+    /// the fake's stream. Sent frames are still recorded by the fake.
+    async fn start_reading(heartbeat_interval: Option<Duration>, stream: FrameStream) -> Harness {
+        Harness::launch(heartbeat_interval, Some(stream)).await
+    }
+
+    async fn launch(heartbeat_interval: Option<Duration>, stream: Option<FrameStream>) -> Harness {
+        let fake = FakeSocketTransport::new(Protocol::Protobuf);
+        let request = ConnectRequest {
+            url: "ws://127.0.0.1:7350/ws".into(),
+            tls: None,
+            timeout: Duration::from_secs(1),
+        };
+        let (sink, fake_stream) = fake.connect(request).await.unwrap();
+        let conn = (sink, stream.unwrap_or(fake_stream));
+        let (events, received) = broadcast::channel(16);
+        let (commands, receiver) = mpsc::channel(8);
+        let ctx = context(heartbeat_interval, events);
+        let next_cid = Arc::clone(&ctx.next_cid);
+        let start = Instant::now();
+        let driver = tokio::spawn(drive(conn, receiver, ctx));
+        Harness {
+            fake,
+            commands,
+            events: received,
+            next_cid,
+            driver,
+            start,
+        }
+    }
+
+    /// Sleeps until `millis` after the driver started.
+    async fn at(&self, millis: u64) {
+        tokio::time::sleep_until(self.start + Duration::from_millis(millis)).await;
+    }
+
+    /// Answers every ping with a pong of the same cid, up to [`MAX_PONGS`].
+    fn answer_pings(&self) {
+        let answered = std::sync::atomic::AtomicUsize::new(0);
+        self.fake.on_send(move |sent| match sent.message {
+            Some(envelope::Message::Ping(_)) => {
+                let count = answered.fetch_add(1, Ordering::Relaxed);
+                assert!(count < MAX_PONGS, "runaway heartbeat");
+                vec![Envelope {
+                    cid: sent.cid.clone(),
+                    message: Some(envelope::Message::Pong(Pong {})),
+                }]
+            }
+            _ => vec![],
+        });
+    }
+
+    /// Sends an envelope with no `cid` and waits until it is written.
+    async fn send_match_data(&self) {
+        let (written, done) = oneshot::channel();
+        let message = envelope::Message::MatchDataSend(MatchDataSend::default());
+        let command = Command::Send { message, written };
+        assert!(self.commands.send(command).await.is_ok());
+        assert_eq!(done.await, Ok(Ok(())));
+    }
+
+    /// Sends a request as `Socket::request` does; the receiver gets its
+    /// reply.
+    async fn request(
+        &self,
+        message: envelope::Message,
+    ) -> oneshot::Receiver<Result<Envelope, Error>> {
+        let (reply, answer) = oneshot::channel();
+        let cid = next_cid(&self.next_cid);
+        let command = Command::Request {
+            cid,
+            message,
+            reply,
+        };
+        assert!(self.commands.send(command).await.is_ok());
+        answer
+    }
+
+    /// Sends a ping as `Socket::ping` does.
+    async fn ping(&self) -> oneshot::Receiver<Result<Envelope, Error>> {
+        self.request(envelope::Message::Ping(Ping {})).await
+    }
+
+    async fn match_create(&self) -> oneshot::Receiver<Result<Envelope, Error>> {
+        let message = envelope::Message::MatchCreate(MatchCreate::default());
+        self.request(message).await
+    }
+
+    fn pings(&self) -> usize {
+        let sent = self.fake.sent();
+        let is_ping = |e: &&Envelope| matches!(e.message, Some(envelope::Message::Ping(_)));
+        sent.iter().filter(is_ping).count()
+    }
+
+    fn closes(&self) -> Vec<Frame> {
+        let frames = self.fake.sent_frames().into_iter();
+        frames
+            .filter(|f| matches!(f, Frame::Close { .. }))
+            .collect()
+    }
+
+    fn disconnects(&mut self) -> Vec<DisconnectInfo> {
+        let mut seen = Vec::new();
+        while let Ok(event) = self.events.try_recv() {
+            if let RealtimeEvent::Disconnected(info) = event {
+                seen.push(info);
+            }
+        }
+        seen
+    }
+
+    /// The connection ended with a 4000 close frame and one `Disconnected`.
+    fn assert_heartbeat_failure(&mut self) {
+        assert!(self.driver.is_finished(), "the driver is still running");
+        let close = Frame::Close {
+            code: close_code::HEARTBEAT_FAILURE,
+            reason: "Heartbeat failure".into(),
+        };
+        assert_eq!(self.closes(), [close]);
+        assert_eq!(self.disconnects(), [heartbeat_failure()]);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn idle_interval_sends_one_ping() {
+    let h = Harness::start(Some(INTERVAL)).await;
+    h.at(4_999).await;
+    assert_eq!(h.pings(), 0);
+    h.at(5_001).await;
+    assert_eq!(h.pings(), 1);
+    assert_eq!(h.fake.sent_frames().len(), 1, "only the ping went out");
+}
+
+#[tokio::test(start_paused = true)]
+async fn recent_send_postpones_the_ping() {
+    let h = Harness::start(Some(INTERVAL)).await;
+    h.at(4_000).await;
+    h.send_match_data().await;
+    h.at(5_001).await;
+    assert_eq!(h.pings(), 0);
+    h.at(8_999).await;
+    assert_eq!(h.pings(), 0);
+    h.at(9_001).await;
+    assert_eq!(h.pings(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn missing_pong_closes_with_4000() {
+    let mut h = Harness::start(Some(INTERVAL)).await;
+    h.at(9_999).await;
+    assert_eq!(h.pings(), 1);
+    assert!(!h.driver.is_finished());
+    assert!(h.closes().is_empty());
+    h.at(10_001).await;
+    h.assert_heartbeat_failure();
+    assert_eq!(h.pings(), 1, "no second ping while the first is unanswered");
+}
+
+/// Ruling R11, as in nakama-cpp: no idle ping while a request awaits its
+/// reply. Idleness counts from the last send, so once the request
+/// resolves after more than an interval, the ping goes out at once.
+#[tokio::test(start_paused = true)]
+async fn pending_request_postpones_the_idle_ping() {
+    let h = Harness::start(Some(INTERVAL)).await;
+    h.answer_pings();
+    let answer = h.match_create().await;
+    h.at(5_001).await;
+    assert_eq!(h.pings(), 0, "a request is pending");
+    h.at(7_000).await;
+    let reply = Envelope {
+        cid: "1".into(),
+        message: Some(envelope::Message::Match(Match::default())),
+    };
+    h.fake.push(reply.clone());
+    assert_eq!(answer.await, Ok(Ok(reply)));
+    h.at(7_001).await;
+    assert_eq!(h.pings(), 1);
+    h.at(11_999).await;
+    assert_eq!(h.pings(), 1, "the next one waits a full interval");
+    assert!(!h.driver.is_finished());
+}
+
+/// Ruling R11: a heartbeat ping already sent still fails the connection,
+/// even while a later request is pending.
+#[tokio::test(start_paused = true)]
+async fn pending_request_does_not_postpone_the_pong_deadline() {
+    let mut h = Harness::start(Some(INTERVAL)).await;
+    h.at(5_001).await;
+    assert_eq!(h.pings(), 1);
+    h.at(6_000).await;
+    let answer = h.match_create().await;
+    h.at(9_999).await;
+    assert!(!h.driver.is_finished());
+    h.at(10_001).await;
+    h.assert_heartbeat_failure();
+    let expected = Err(Error::Disconnected(heartbeat_failure()));
+    assert_eq!(answer.await, Ok(expected));
+}
+
+/// Review Important 1: the driver runs late, as after the app was frozen
+/// in the background. The pong arrived meanwhile, so when the deadline's
+/// timer wakes the driver, the pong and the deadline are both ready. The
+/// pong must win.
+#[tokio::test(start_paused = true)]
+async fn buffered_pong_wins_over_its_overdue_deadline() {
+    let backlog = Backlog::default();
+    let mut h = Harness::start_reading(Some(INTERVAL), backlog.stream()).await;
+    h.at(5_001).await;
+    assert_eq!(h.pings(), 1);
+    backlog.push(envelope::Message::Pong(Pong {}));
+    h.at(10_001).await;
+    assert!(!h.driver.is_finished(), "a live connection was closed");
+    assert!(h.closes().is_empty());
+    assert!(h.disconnects().is_empty());
+}
+
+/// The same for a request: a reply that arrived while the driver was not
+/// running wins over the timeout that also passed meanwhile.
+#[tokio::test(start_paused = true)]
+async fn buffered_reply_wins_over_its_overdue_timeout() {
+    let backlog = Backlog::default();
+    let h = Harness::start_reading(None, backlog.stream()).await;
+    let answer = h.match_create().await;
+    h.at(1).await;
+    backlog.push(envelope::Message::Match(Match::default()));
+    h.at(15_001).await;
+    let reply = Envelope {
+        cid: "1".into(),
+        message: Some(envelope::Message::Match(Match::default())),
+    };
+    assert_eq!(answer.await, Ok(Ok(reply)));
+}
+
+/// The pong waits behind more frames than one task poll's budget covers,
+/// so the first drain stops early. The deadline must not be decided until
+/// the drain has reached the pong.
+#[tokio::test(start_paused = true)]
+async fn pong_behind_a_budget_of_frames_still_wins() {
+    let backlog = Backlog::default();
+    let mut h = Harness::start_reading(Some(INTERVAL), backlog.stream()).await;
+    h.at(5_001).await;
+    for _ in 0..300 {
+        backlog.push_frame(Frame::Binary(vec![0xff]));
+    }
+    backlog.push(envelope::Message::Pong(Pong {}));
+    h.at(10_001).await;
+    assert!(!h.driver.is_finished(), "a live connection was closed");
+    assert!(h.disconnects().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn pong_keeps_connection_alive() {
+    let mut h = Harness::start(Some(INTERVAL)).await;
+    h.answer_pings();
+    h.at(60_001).await;
+    assert_eq!(h.pings(), 12, "one ping per idle interval");
+    assert!(!h.driver.is_finished());
+    assert!(h.closes().is_empty());
+    assert!(h.disconnects().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn heartbeat_none_never_pings() {
+    let h = Harness::start(None).await;
+    h.at(60_000).await;
+    assert!(h.fake.sent_frames().is_empty());
+    assert!(!h.driver.is_finished());
+}
+
+/// Ruling R6: the ping's future fails with the disconnect, not a timeout.
+#[tokio::test(start_paused = true)]
+async fn explicit_ping_without_pong_closes_with_4000() {
+    let mut h = Harness::start(Some(INTERVAL)).await;
+    h.at(1_000).await;
+    let answer = h.ping().await;
+    h.at(5_999).await;
+    assert!(!h.driver.is_finished());
+    assert_eq!(h.pings(), 1, "the heartbeat waits on the explicit ping");
+    h.at(6_001).await;
+    h.assert_heartbeat_failure();
+    let expected = Err(Error::Disconnected(heartbeat_failure()));
+    assert_eq!(answer.await, Ok(expected));
+}
+
+#[tokio::test(start_paused = true)]
+async fn explicit_ping_without_heartbeat_waits_the_request_timeout() {
+    let mut h = Harness::start(None).await;
+    let answer = h.ping().await;
+    h.at(14_999).await;
+    assert!(!h.driver.is_finished());
+    h.at(15_001).await;
+    h.assert_heartbeat_failure();
+    let expected = Err(Error::Disconnected(heartbeat_failure()));
+    assert_eq!(answer.await, Ok(expected));
+}
+
+#[tokio::test(start_paused = true)]
+async fn explicit_ping_answered_resolves_and_keeps_the_heartbeat() {
+    let mut h = Harness::start(Some(INTERVAL)).await;
+    h.answer_pings();
+    let answer = h.ping().await;
+    assert!(matches!(answer.await, Ok(Ok(reply)) if reply.cid == "1"));
+    h.at(5_001).await;
+    assert_eq!(
+        h.pings(),
+        2,
+        "the idle clock restarted at the explicit ping"
+    );
+    assert!(!h.driver.is_finished());
+    assert!(h.disconnects().is_empty());
+}
+
+#[tokio::test]
+async fn stream_end_without_close_frame_is_a_transport_error() {
+    let (events, mut received) = broadcast::channel(4);
+    let ctx = context(None, events);
+    let (commands, receiver) = mpsc::channel(1);
+    let (reply, answer) = oneshot::channel();
+    let message = envelope::Message::MatchCreate(MatchCreate::default());
+    let request = Command::Request {
+        cid: "1".into(),
+        message,
+        reply,
+    };
+    assert!(commands.send(request).await.is_ok());
+
+    drive(ending_connection(), receiver, ctx).await;
+    let info = DisconnectInfo {
+        code: close_code::TRANSPORT_ERROR,
+        reason: "connection closed without a close frame".into(),
+        remote: false,
+    };
+    assert!(commands.is_closed());
+    assert_eq!(answer.await, Ok(Err(Error::Disconnected(info.clone()))));
+    assert!(matches!(
+        received.try_recv(),
+        Ok(RealtimeEvent::Disconnected(got)) if got == info
+    ));
+}
+
+/// `Sender::send` reserves a permit, then pushes. A command pushed through
+/// a permit taken before the driver closed the channel must still be
+/// answered, not stranded in the closed channel.
+#[tokio::test]
+async fn command_sent_through_a_permit_held_across_the_end_is_rejected() {
+    let (events, _) = broadcast::channel(4);
+    let ctx = context(None, events);
+    let (commands, receiver) = mpsc::channel(1);
+    let permit = commands.reserve().await.unwrap();
+    let driver = tokio::spawn(drive(ending_connection(), receiver, ctx));
+    let wait = Duration::from_secs(5);
+    let closed = async {
+        while !commands.is_closed() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    };
+    tokio::time::timeout(wait, closed).await.unwrap();
+
+    let (reply, answer) = oneshot::channel();
+    permit.send(Command::Request {
+        cid: "1".into(),
+        message: envelope::Message::MatchCreate(MatchCreate::default()),
+        reply,
+    });
+    let info = DisconnectInfo {
+        code: close_code::TRANSPORT_ERROR,
+        reason: "connection closed without a close frame".into(),
+        remote: false,
+    };
+    let answer = tokio::time::timeout(wait, answer).await;
+    assert_eq!(answer, Ok(Ok(Err(Error::Disconnected(info)))));
+    assert!(tokio::time::timeout(wait, driver).await.is_ok());
+}

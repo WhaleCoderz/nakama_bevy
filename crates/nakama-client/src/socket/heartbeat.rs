@@ -63,6 +63,14 @@ impl Heartbeat {
         !self.pings.is_empty()
     }
 
+    /// Whether the oldest ping's pong is past its deadline.
+    pub(super) fn is_pong_overdue(&self) -> bool {
+        let now = Instant::now();
+        self.pings
+            .front()
+            .is_some_and(|(deadline, _)| *deadline <= now)
+    }
+
     /// When the heartbeat next needs the driver, in nakama-cpp's order:
     /// 1. While a ping awaits its pong, the pong's deadline. No other ping
     ///    goes out, and pending requests do not postpone the deadline.

@@ -373,8 +373,8 @@ async fn request_times_out_and_late_reply_is_ignored() {
     assert_eq!(f.events.try_recv().err(), Some(TryRecvError::Empty));
 }
 
-/// The paused-clock heartbeat tests are in `driver.rs`; this one checks that
-/// the socket hands the driver its `heartbeat_interval`, in real time.
+/// The paused-clock heartbeat tests are in `driver_tests.rs`; this one checks
+/// that the socket hands the driver its `heartbeat_interval`, in real time.
 #[tokio::test]
 async fn ping_without_pong_disconnects_with_heartbeat_failure() {
     let f = fixture_with(SocketConfig {
