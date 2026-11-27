@@ -37,7 +37,8 @@ pub fn to_screaming_snake(name: &str) -> String {
 }
 
 fn auth_of(name: &str, security: Option<&Value>) -> &'static str {
-    // The swagger lists no security for Healthcheck, but the server exempts it explicitly.
+    // Healthcheck has no security of its own in the swagger, so it inherits the
+    // global Bearer requirement. The server exempts it, so it is sent without auth.
     if name == "Healthcheck" {
         return "None";
     }
