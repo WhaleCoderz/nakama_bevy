@@ -20,6 +20,8 @@ impl Client {
     ///
     /// Updates `session` in place (every clone sees the new tokens), returns
     /// the same handle and announces it on [`Client::session_refreshed`].
+    /// It waits for an automatic refresh of the same session that is in
+    /// flight, so that refresh cannot overwrite the new tokens and `vars`.
     pub fn session_refresh(
         &self,
         session: &Session,
@@ -27,7 +29,9 @@ impl Client {
     ) -> impl Future<Output = Result<Session, Error>> + Send + use<> {
         let session = session.clone();
         self.run(move |inner| async move {
+            let refreshing = session.refresh_lock().lock().await;
             refresh(&inner, &session, vars).await?;
+            drop(refreshing);
             Ok(session)
         })
     }
