@@ -66,6 +66,14 @@ impl fmt::Debug for ConnectRequest {
 
 /// Opens WebSocket connections. Implemented by
 /// [`WebSocketsTransport`](super::WebSocketsTransport) and test fakes.
+///
+/// # Close contract
+///
+/// Once the stream yields a server [`Frame::Close`], the socket writes no
+/// close frame of its own. It calls `poll_close` on the sink, for at most one
+/// second, and then drops both halves. The transport must answer the server's
+/// close with exactly one reply close frame, written by the time that
+/// `poll_close` completes.
 pub trait SocketTransport: Send + Sync {
     /// Opens a connection. Timeouts and failures are errors; a refused
     /// upgrade is an [`Error::Api`] with the HTTP status.

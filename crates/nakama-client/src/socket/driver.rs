@@ -350,8 +350,11 @@ impl Driver {
 
 /// Lets go of the write half. After the server's close frame, the transport
 /// has queued the reply, and only a flush or close writes it, so the half is
-/// closed first, within [`CLOSE_ACK_TIMEOUT`]. On every other path the
-/// driver already wrote its own close frame or the connection is broken.
+/// closed first, within [`CLOSE_ACK_TIMEOUT`]. On every other path the half
+/// is dropped unflushed. Either the driver already wrote its own close frame,
+/// or the read half failed. On a protocol error or a too-long payload,
+/// tokio-websockets queues a close frame of its own (1002, 1007 for invalid
+/// UTF-8, or 1009), and that frame is dropped unsent.
 async fn release(mut sink: FrameSink, info: &DisconnectInfo) {
     if info.remote {
         // The connection is over either way; a failed or late close changes nothing.

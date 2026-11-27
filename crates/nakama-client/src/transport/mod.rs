@@ -1,4 +1,4 @@
-//! HTTP transport abstraction.
+//! The transport seams: HTTP requests and WebSocket connections.
 
 mod dial;
 mod reqwest;

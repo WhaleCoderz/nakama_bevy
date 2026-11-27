@@ -69,7 +69,9 @@ impl NakamaPlugin {
 
     /// Uses a prebuilt socket, for tests and custom transports.
     ///
-    /// The socket must come from the same [`Client`] as the plugin's.
+    /// It replaces the socket the plugin would build from
+    /// [`with_socket_config`](Self::with_socket_config), and it must come from
+    /// the plugin's own [`Client`].
     #[must_use]
     pub fn with_socket(self, socket: Socket) -> Self {
         *self.socket.lock().expect("plugin socket lock poisoned") = Some(socket);
