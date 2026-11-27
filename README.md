@@ -11,7 +11,7 @@ This project is not affiliated with or endorsed by Heroic Labs. "Nakama" is a tr
 
 ## Platforms
 
-Mobile (Android, iOS) and desktop (Linux, macOS, Windows). Web/WASM is on the roadmap, after everything else.
+Mobile (Android, iOS) and desktop (Linux, macOS, Windows). Web/WASM and a Satori client are on the roadmap, after everything else.
 
 ## Quickstart
 
@@ -61,11 +61,11 @@ cargo run -p bevy_nakama --example login
 
 ## TLS
 
-By default the client uses rustls (`ring` provider) with bundled Mozilla root certificates (`webpki-roots`), which works on every platform with no setup.
+By default the client uses rustls (`ring` provider) with bundled Mozilla root certificates (`webpki-roots`), so it needs no OS trust store and no platform setup.
+So far it is tested on Linux only. CI cross-compiles it for Android and iOS, but it has not been tested on devices yet.
 
 The optional `platform-verifier` feature of `nakama-client` uses the OS trust store through [rustls-platform-verifier](https://docs.rs/rustls-platform-verifier).
-On Android the OS store is only reachable through Java, so the app must initialise that crate's JNI context before the first HTTPS request; see its docs for the setup.
-Apps built on `NativeActivity` cannot provide that context the same way. nakama-cpp has a matching caveat.
+On Android the OS store is reached through the JVM: the app must include that crate's small Kotlin component in its Gradle build and call one of its `android::init_*` functions before the first HTTPS request. See its docs for the setup.
 
 ## Testing
 
