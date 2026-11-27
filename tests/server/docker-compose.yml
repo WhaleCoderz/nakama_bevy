@@ -10,7 +10,7 @@ services:
     expose:
       - "5432"
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "postgres", "-d", "nakama"]
       interval: 3s
@@ -38,9 +38,9 @@ services:
       - "7350"
       - "7351"
     ports:
-      - "7349:7349"
-      - "7350:7350"
-      - "7351:7351"
+      - "127.0.0.1:7349:7349"
+      - "127.0.0.1:7350:7350"
+      - "127.0.0.1:7351:7351"
     healthcheck:
       test: ["CMD", "/nakama/nakama", "healthcheck"]
       interval: 10s
