@@ -11,7 +11,9 @@ use crate::transport::{
 };
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use std::pin::Pin;
 use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 type Handler = dyn Fn(&HttpRequest) -> HttpResponse + Send + Sync + 'static;
@@ -159,6 +161,7 @@ type FrameSender = tokio::sync::mpsc::UnboundedSender<Result<Frame, Error>>;
 struct SocketState {
     responder: Option<Box<Responder>>,
     sent: Vec<Frame>,
+    sink_closes: usize,
     connects: Vec<ConnectRequest>,
     fail_next: Option<Error>,
     delay_next: Option<Duration>,
@@ -265,6 +268,38 @@ impl FakeSocketTransport {
     pub fn connects(&self) -> Vec<ConnectRequest> {
         self.state().connects.clone()
     }
+
+    /// How many times the client closed a connection's write half
+    /// (`Sink::poll_close`). A close writes no frame of its own.
+    pub fn sink_closes(&self) -> usize {
+        self.state().sink_closes
+    }
+}
+
+/// The client's write half of a fake connection: it records each frame and
+/// each close.
+struct FakeSink(Arc<SocketShared>);
+
+impl futures_sink::Sink<Frame> for FakeSink {
+    type Error = Error;
+
+    fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Error>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn start_send(self: Pin<&mut Self>, frame: Frame) -> Result<(), Error> {
+        self.0.record_sent(frame);
+        Ok(())
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Error>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn poll_close(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Error>> {
+        self.0.state().sink_closes += 1;
+        Poll::Ready(Ok(()))
+    }
 }
 
 impl SocketShared {
@@ -310,11 +345,7 @@ impl SocketTransport for FakeSocketTransport {
             }
             let (server, mut client) = tokio::sync::mpsc::unbounded_channel();
             fake.state().server = Some(server);
-            let writer = Arc::clone(&fake);
-            let sink = futures_util::sink::unfold((), move |(), frame: Frame| {
-                writer.record_sent(frame);
-                std::future::ready(Ok::<(), Error>(()))
-            });
+            let sink = FakeSink(Arc::clone(&fake));
             let stream = futures_util::stream::poll_fn(move |cx| client.poll_recv(cx));
             Ok((Box::pin(sink) as FrameSink, Box::pin(stream) as FrameStream))
         })
@@ -364,6 +395,10 @@ mod socket_tests {
         assert_eq!(fake.sent(), vec![ping("3")]);
         assert_eq!(fake.sent_frames().len(), 1);
         assert_eq!(fake.connects().len(), 1);
+        assert_eq!(fake.sink_closes(), 0);
+        sink.close().await.unwrap();
+        assert_eq!(fake.sink_closes(), 1);
+        assert_eq!(fake.sent_frames().len(), 1, "a close writes no frame");
     }
 
     #[tokio::test]

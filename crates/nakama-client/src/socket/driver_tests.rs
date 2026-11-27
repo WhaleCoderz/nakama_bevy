@@ -6,6 +6,8 @@ use crate::realtime::{Match, MatchCreate, MatchDataSend, Ping, Pong};
 use crate::testing::FakeSocketTransport;
 use crate::transport::{ConnectRequest, SocketTransport};
 use futures_util::{sink, stream};
+use std::pin::Pin;
+use std::task::{Context, Poll};
 use tokio::task::JoinHandle;
 
 const INTERVAL: Duration = Duration::from_secs(5);
@@ -407,6 +409,87 @@ async fn explicit_ping_answered_resolves_and_keeps_the_heartbeat() {
     );
     assert!(!h.driver.is_finished());
     assert!(h.disconnects().is_empty());
+}
+
+/// QA Important 1: the transport has queued its reply to the server's close
+/// frame, and only closing the write half writes it. The driver must close
+/// it, and send no close frame of its own.
+#[tokio::test]
+async fn server_close_closes_the_write_half_and_sends_no_close() {
+    let mut h = Harness::start(None).await;
+    h.fake.close_from_server(1000, "bye");
+    let ended = tokio::time::timeout(Duration::from_secs(5), &mut h.driver).await;
+    assert!(matches!(ended, Ok(Ok(()))), "the driver did not end");
+    assert_eq!(h.fake.sink_closes(), 1);
+    assert!(h.closes().is_empty(), "the transport sends the reply");
+    let info = DisconnectInfo {
+        code: 1000,
+        reason: "bye".into(),
+        remote: true,
+    };
+    assert_eq!(h.disconnects(), [info]);
+}
+
+/// A write half that takes frames but never finishes closing, as when the
+/// peer stopped reading.
+struct StuckSink;
+
+impl futures_util::Sink<Frame> for StuckSink {
+    type Error = Error;
+
+    fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Error>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn start_send(self: Pin<&mut Self>, _: Frame) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Error>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn poll_close(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Error>> {
+        Poll::Pending
+    }
+}
+
+/// A peer that cannot take the close reply delays `Disconnected` and the
+/// failing of pending requests by [`CLOSE_ACK_TIMEOUT`], and no more.
+#[tokio::test(start_paused = true)]
+async fn stuck_close_reply_delays_the_end_by_the_bound_only() {
+    let (events, mut received) = broadcast::channel(4);
+    let ctx = context(None, events);
+    let (commands, receiver) = mpsc::channel(1);
+    let (reply, answer) = oneshot::channel();
+    let message = envelope::Message::MatchCreate(MatchCreate::default());
+    let request = Command::Request {
+        cid: "1".into(),
+        message,
+        reply,
+    };
+    assert!(commands.send(request).await.is_ok());
+    let close = Frame::Close {
+        code: 1000,
+        reason: "bye".into(),
+    };
+    let conn: (FrameSink, FrameStream) = (Box::pin(StuckSink), Box::pin(stream::iter([Ok(close)])));
+
+    let started = Instant::now();
+    let ended = tokio::time::timeout(Duration::from_secs(60), drive(conn, receiver, ctx)).await;
+    let elapsed = started.elapsed();
+
+    assert!(ended.is_ok(), "the driver stalled");
+    let bound = CLOSE_ACK_TIMEOUT..CLOSE_ACK_TIMEOUT + Duration::from_millis(10);
+    assert!(bound.contains(&elapsed), "{elapsed:?}");
+    let info = DisconnectInfo {
+        code: 1000,
+        reason: "bye".into(),
+        remote: true,
+    };
+    assert_eq!(answer.await, Ok(Err(Error::Disconnected(info.clone()))));
+    assert!(matches!(received.try_recv(), Ok(RealtimeEvent::Disconnected(got)) if got == info));
+    assert!(received.try_recv().is_err(), "Disconnected only once");
 }
 
 #[tokio::test]

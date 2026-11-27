@@ -20,6 +20,10 @@ use tokio::time::Instant;
 /// Where the reply to one request goes.
 type Reply = oneshot::Sender<Result<Envelope, Error>>;
 
+/// How long the reply to the server's close frame may take to go out. A
+/// peer that stopped reading must not hold up the end of the connection.
+const CLOSE_ACK_TIMEOUT: Duration = Duration::from_secs(1);
+
 /// What a socket handle asks the driver to do.
 pub(crate) enum Command {
     /// Sends `message` under `cid`; `reply` gets the envelope that answers it.
@@ -58,8 +62,10 @@ pub(crate) fn next_cid(counter: &AtomicU64) -> String {
 /// Runs one connection until the server closes it, it fails, the socket
 /// disconnects, every command sender is dropped or a ping goes unanswered.
 ///
-/// When it ends, it closes `commands` first, so the socket reports itself
-/// disconnected before anyone hears about it. Then it emits
+/// When it ends after the server's close frame, it first sends the reply
+/// close frame, for at most [`CLOSE_ACK_TIMEOUT`]. Then it closes `commands`,
+/// so the socket reports itself disconnected before anyone hears about it.
+/// Then it emits
 /// [`RealtimeEvent::Disconnected`] once, fails every pending request and
 /// queued send with [`Error::Disconnected`], and last tells a waiting
 /// `disconnect` that it is done.
@@ -323,7 +329,7 @@ impl Driver {
             on_closed,
             ..
         } = self;
-        drop(sink);
+        release(sink, &info).await;
         commands.close();
         let _ = ctx.events.send(RealtimeEvent::Disconnected(info.clone()));
         for reply in pending.into_values() {
@@ -338,6 +344,17 @@ impl Driver {
         if let Some(done) = on_closed {
             let _ = done.send(());
         }
+    }
+}
+
+/// Lets go of the write half. After the server's close frame, the transport
+/// has queued the reply, and only a flush or close writes it, so the half is
+/// closed first, within [`CLOSE_ACK_TIMEOUT`]. On every other path the
+/// driver already wrote its own close frame or the connection is broken.
+async fn release(mut sink: FrameSink, info: &DisconnectInfo) {
+    if info.remote {
+        // The connection is over either way; a failed or late close changes nothing.
+        let _ = tokio::time::timeout(CLOSE_ACK_TIMEOUT, sink.close()).await;
     }
 }
 

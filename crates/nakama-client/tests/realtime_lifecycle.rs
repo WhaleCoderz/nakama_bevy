@@ -5,7 +5,9 @@ mod common;
 
 use common::{client, connected_socket, device_session, next_event};
 use nakama_client::testing::fake_jwt;
-use nakama_client::{ClientConfig, Error, Protocol, RealtimeEvent, Session, SocketConfig};
+use nakama_client::{
+    ClientConfig, DisconnectInfo, Error, Protocol, RealtimeEvent, Session, SocketConfig,
+};
 use std::time::Duration;
 
 #[tokio::test]
@@ -36,7 +38,13 @@ async fn server_side_disconnect() {
         _ => None,
     })
     .await;
-    assert!(info.remote, "{info:?}");
+    // Nakama 3.42 always closes with 1000 and puts the cause in the reason.
+    let expected = DisconnectInfo {
+        code: 1000,
+        reason: "server-side session disconnect".into(),
+        remote: true,
+    };
+    assert_eq!(info, expected);
     assert!(!socket.is_connected());
 }
 
