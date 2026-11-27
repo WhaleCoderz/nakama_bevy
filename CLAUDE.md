@@ -18,3 +18,4 @@
 | Date | Change | Target | Reason |
 |------|--------|--------|--------|
 | 2026-11-27 | Initial setup: 3 agents, 2 new skills, tool roles in `port-nakama-method`, orchestrator, tools registry | All | Plan task 15 (foundation-and-session) |
+| 2026-11-27 | Activated the tools the maintainer installed; `cargo deny check` and `cargo xtask coverage` (98.20% lines) verified locally | `skills/nakama-orchestrator/references/tools.md` | pacman install done |
