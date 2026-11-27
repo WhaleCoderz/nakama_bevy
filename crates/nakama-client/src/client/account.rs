@@ -322,13 +322,19 @@ mod tests {
         let session = session();
 
         client(&fake)
-            .get_users(&session, &["a", "b"], &["c"], &[])
+            .get_users(&session, &["a", "b"], &["c"], &["fb-1", "fb-2"])
             .await
             .unwrap();
 
         let request = &fake.requests()[0];
-        let expected = [("ids", "a"), ("ids", "b"), ("usernames", "c")]
-            .map(|(k, v)| (k.to_owned(), v.to_owned()));
+        let expected = [
+            ("ids", "a"),
+            ("ids", "b"),
+            ("usernames", "c"),
+            ("facebook_ids", "fb-1"),
+            ("facebook_ids", "fb-2"),
+        ]
+        .map(|(k, v)| (k.to_owned(), v.to_owned()));
         assert_eq!(request.method, HttpMethod::Get);
         assert_eq!(
             request.url.split('?').next(),

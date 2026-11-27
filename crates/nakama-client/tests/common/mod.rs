@@ -2,11 +2,11 @@
 
 #![allow(dead_code)] // each test binary uses a different subset
 
-use nakama_client::{AuthOptions, Client, ClientConfig, Error, Session};
+use nakama_client::{AuthOptions, Client, ClientConfig, Error, GrpcCode, Session};
 use std::fmt::Debug;
-use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
+use tokio::sync::broadcast::{self, error::TryRecvError};
 
 /// A client for the server at `NAKAMA_HOST`:`NAKAMA_PORT` (default
 /// `127.0.0.1:7350`) using the `defaultkey` server key.
@@ -44,17 +44,51 @@ pub async fn device_session(client: &Client) -> Session {
         .expect("device authentication failed")
 }
 
-/// Asserts a rejected call: a 4xx API error, never a transport failure or 5xx.
-pub fn assert_rejected<T: Debug>(result: Result<T, Error>) {
-    assert_rejected_with(result, 400..500);
+/// Asserts an `Error::Api` with exactly this HTTP `status` and gRPC `code`,
+/// as the live server answers. A broken header or body gets another answer.
+pub fn assert_api_error<T: Debug>(result: Result<T, Error>, status: u16, code: GrpcCode) {
+    match result {
+        Err(Error::Api {
+            status: got_status,
+            code: got_code,
+            ..
+        }) if got_status == status && got_code == code => {}
+        other => panic!("expected Error::Api {{ {status}, {code:?} }}, got {other:?}"),
+    }
 }
 
-/// Asserts a rejected call whose HTTP status is in `statuses`.
-pub fn assert_rejected_with<T: Debug>(result: Result<T, Error>, statuses: Range<u16>) {
+/// Like [`assert_api_error`], and also pins the message. Use it where the
+/// status and code alone are ambiguous: Nakama answers a rejected credential,
+/// a rejected session and a wrong server key all with 401 Unauthenticated.
+pub fn assert_api_error_message<T: Debug>(
+    result: Result<T, Error>,
+    status: u16,
+    code: GrpcCode,
+    message: &str,
+) {
     match result {
-        Err(Error::Api { status, .. }) => {
-            assert!(statuses.contains(&status), "status {status}");
-        }
-        other => panic!("expected an Error::Api in {statuses:?}, got {other:?}"),
+        Err(Error::Api {
+            status: got_status,
+            code: got_code,
+            message: got_message,
+        }) if got_status == status && got_code == code && got_message == message => {}
+        other => panic!("expected Error::Api {{ {status}, {code:?}, {message:?} }}, got {other:?}"),
     }
+}
+
+/// Asserts a third-party credential rejected with 401 Unauthenticated and
+/// `message`, without a session refresh: the client never resends a
+/// credential call after a 401.
+pub fn assert_credential_rejected(
+    result: Result<(), Error>,
+    message: &str,
+    refreshed: &mut broadcast::Receiver<Session>,
+) {
+    assert_api_error_message(result, 401, GrpcCode::Unauthenticated, message);
+    let refresh = refreshed.try_recv().map(|_| ());
+    assert_eq!(
+        refresh,
+        Err(TryRecvError::Empty),
+        "the session was refreshed"
+    );
 }
