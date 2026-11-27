@@ -9,7 +9,7 @@ repository.workspace = true
 
 [dependencies]
 nakama-client = { path = "../nakama-client", version = "0.1.0" }
-bevy = { version = "0.20", default-features = false, features = ["std", "async_executor", "multi_threaded", "bevy_log"] }
+bevy = { version = "0.20", default-features = false, features = ["std", "async_executor", "multi_threaded", "bevy_log", "bevy_window"] }
 tokio = { version = "1", default-features = false, features = ["sync"] }
 
 [dev-dependencies]

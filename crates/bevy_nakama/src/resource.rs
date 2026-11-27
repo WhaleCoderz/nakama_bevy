@@ -1,9 +1,14 @@
 //! The [`Nakama`] resource and the [`NakamaPlugin`] that wires everything up.
 
+use crate::realtime_messages::*;
 use crate::session_events::{SessionRefreshReceiver, SessionRefreshed, forward_session_refreshed};
+use crate::socket::{
+    NakamaSocket, NakamaSystems, SocketEventReceiver, forward_socket_events, ping_on_resume,
+};
 use crate::task::poll_nakama_tasks;
 use bevy::prelude::*;
-use nakama_client::{Client, ClientConfig};
+use bevy::window::AppLifecycle;
+use nakama_client::{Client, ClientConfig, Socket, SocketConfig};
 use std::ops::Deref;
 use std::sync::Mutex;
 
@@ -24,11 +29,14 @@ enum Source {
     Client(Client),
 }
 
-/// Adds the [`Nakama`] resource, task polling and [`SessionRefreshed`] messages.
+/// Adds the [`Nakama`] and [`NakamaSocket`] resources, task polling, [`SessionRefreshed`] and
+/// realtime socket messages, and the resume ping.
 ///
 /// Requires Bevy's `TaskPoolPlugin` (in `DefaultPlugins` and `MinimalPlugins`), because requests run on `IoTaskPool`.
 pub struct NakamaPlugin {
     source: Mutex<Option<Source>>,
+    socket_config: SocketConfig,
+    socket: Mutex<Option<Socket>>,
 }
 
 impl NakamaPlugin {
@@ -47,7 +55,25 @@ impl NakamaPlugin {
     fn from_source(source: Source) -> Self {
         Self {
             source: Mutex::new(Some(source)),
+            socket_config: SocketConfig::default(),
+            socket: Mutex::new(None),
         }
+    }
+
+    /// Creates the realtime socket from `config` instead of the default.
+    #[must_use]
+    pub fn with_socket_config(mut self, config: SocketConfig) -> Self {
+        self.socket_config = config;
+        self
+    }
+
+    /// Uses a prebuilt socket, for tests and custom transports.
+    ///
+    /// The socket must come from the same [`Client`] as the plugin's.
+    #[must_use]
+    pub fn with_socket(self, socket: Socket) -> Self {
+        *self.socket.lock().expect("plugin socket lock poisoned") = Some(socket);
+        self
     }
 }
 
@@ -64,9 +90,35 @@ impl Plugin for NakamaPlugin {
             Source::Config(config) => Client::new(config)
                 .unwrap_or_else(|error| panic!("NakamaPlugin: cannot create client: {error}")),
         };
+        let socket = self
+            .socket
+            .lock()
+            .expect("plugin socket lock poisoned")
+            .take()
+            .unwrap_or_else(|| client.create_socket(self.socket_config.clone()));
         app.insert_resource(SessionRefreshReceiver::new(client.session_refreshed()))
+            .insert_resource(SocketEventReceiver::new(socket.events()))
+            .insert_resource(NakamaSocket(socket))
             .insert_resource(Nakama(client))
             .add_message::<SessionRefreshed>()
-            .add_systems(PreUpdate, (poll_nakama_tasks, forward_session_refreshed));
+            .add_message::<AppLifecycle>()
+            .add_message::<SocketConnected>()
+            .add_message::<SocketDisconnected>()
+            .add_message::<SocketError>()
+            .add_message::<MatchDataReceived>()
+            .add_message::<MatchPresenceChanged>()
+            .add_message::<MatchmakerMatched>()
+            .add_message::<NotificationsReceived>()
+            .add_message::<StatusPresenceChanged>()
+            .add_systems(
+                PreUpdate,
+                (
+                    poll_nakama_tasks,
+                    forward_session_refreshed,
+                    forward_socket_events,
+                    ping_on_resume,
+                )
+                    .in_set(NakamaSystems),
+            );
     }
 }

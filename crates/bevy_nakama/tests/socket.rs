@@ -1,0 +1,255 @@
+//! Headless tests for the realtime socket in the Bevy plugin.
+
+use bevy::prelude::*;
+use bevy::window::AppLifecycle;
+use bevy_nakama::nakama_client::realtime::{self, Envelope, envelope::Message as Wire};
+use bevy_nakama::prelude::*;
+use nakama_client::testing::{FakeHttpTransport, FakeSocketTransport, fake_jwt, json_response};
+use nakama_client::{Client, ClientConfig};
+use std::sync::Arc;
+use std::time::Duration;
+
+const FAR_FUTURE: i64 = 4_102_444_800;
+
+struct Harness {
+    app: App,
+    fake: Arc<FakeSocketTransport>,
+    socket: Socket,
+    session: Session,
+    /// Keeps the client's runtime, and so the socket driver, alive.
+    _client: Client,
+}
+
+use bevy_nakama::nakama_client::Socket;
+
+#[derive(Resource)]
+struct Seen<T>(Vec<T>);
+
+impl<T> Default for Seen<T> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+
+fn collect<T: Message + Clone>(mut reader: MessageReader<T>, mut seen: ResMut<Seen<T>>) {
+    seen.0.extend(reader.read().cloned());
+}
+
+fn harness() -> Harness {
+    let http = FakeHttpTransport::new(|_| json_response(404, serde_json::json!({})));
+    let client = Client::with_transport(ClientConfig::default(), http);
+    let fake = FakeSocketTransport::new(Protocol::Protobuf);
+    fake.on_send(|sent| match sent.message {
+        Some(Wire::Ping(_)) => vec![reply(&sent.cid, Wire::Pong(realtime::Pong {}))],
+        Some(Wire::MatchCreate(_)) => vec![reply(
+            &sent.cid,
+            Wire::Match(realtime::Match {
+                match_id: "m1".into(),
+                ..Default::default()
+            }),
+        )],
+        _ => vec![],
+    });
+    let socket = client.create_socket_with_transport(SocketConfig::default(), fake.clone());
+    let session = Session::restore(
+        &fake_jwt("u1", "bob", FAR_FUTURE, &[]),
+        &fake_jwt("u1", "bob", FAR_FUTURE + 60, &[]),
+    )
+    .unwrap();
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins,
+        NakamaPlugin::from_client(client.clone()).with_socket(socket.clone()),
+    ));
+    app.init_resource::<Seen<SocketConnected>>()
+        .init_resource::<Seen<SocketDisconnected>>()
+        .init_resource::<Seen<SocketError>>()
+        .init_resource::<Seen<MatchDataReceived>>()
+        .init_resource::<Seen<MatchPresenceChanged>>()
+        .init_resource::<Seen<MatchmakerMatched>>()
+        .init_resource::<Seen<NotificationsReceived>>()
+        .init_resource::<Seen<StatusPresenceChanged>>()
+        .add_systems(
+            Update,
+            (
+                collect::<SocketConnected>,
+                collect::<SocketDisconnected>,
+                collect::<SocketError>,
+                collect::<MatchDataReceived>,
+                collect::<MatchPresenceChanged>,
+                collect::<MatchmakerMatched>,
+                collect::<NotificationsReceived>,
+                collect::<StatusPresenceChanged>,
+            ),
+        );
+    Harness {
+        app,
+        fake,
+        socket,
+        session,
+        _client: client,
+    }
+}
+
+fn reply(cid: &str, message: Wire) -> Envelope {
+    Envelope {
+        cid: cid.into(),
+        message: Some(message),
+    }
+}
+
+fn update_until(app: &mut App, cond: impl Fn(&App) -> bool) {
+    for _ in 0..400 {
+        app.update();
+        if cond(app) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("condition not met within 400 frames");
+}
+
+fn seen<T: Send + Sync + 'static>(app: &App) -> usize {
+    app.world().resource::<Seen<T>>().0.len()
+}
+
+fn connect(h: &mut Harness) {
+    let future = h.socket.connect(&h.session, true);
+    h.app
+        .world_mut()
+        .commands()
+        .spawn_nakama_task(future)
+        .observe(|_: On<NakamaTaskDone<()>>| {});
+    update_until(&mut h.app, |app| seen::<SocketConnected>(app) == 1);
+}
+
+#[test]
+fn minimal_plugins_app_builds_without_window_plugin() {
+    let mut h = harness();
+    h.app.update();
+}
+
+#[test]
+fn connect_through_task_bridge_emits_socket_connected() {
+    let mut h = harness();
+    connect(&mut h);
+    assert!(h.socket.is_connected());
+}
+
+#[test]
+fn each_event_becomes_its_message() {
+    let mut h = harness();
+    connect(&mut h);
+    for message in [
+        Wire::Error(realtime::Error::default()),
+        Wire::MatchData(realtime::MatchData::default()),
+        Wire::MatchPresenceEvent(realtime::MatchPresenceEvent::default()),
+        Wire::MatchmakerMatched(realtime::MatchmakerMatched::default()),
+        Wire::Notifications(realtime::Notifications::default()),
+        Wire::StatusPresenceEvent(realtime::StatusPresenceEvent::default()),
+    ] {
+        h.fake.push(reply("", message));
+    }
+    update_until(&mut h.app, |app| seen::<StatusPresenceChanged>(app) == 1);
+    let app = &h.app;
+    assert_eq!(seen::<SocketError>(app), 1);
+    assert_eq!(seen::<MatchDataReceived>(app), 1);
+    assert_eq!(seen::<MatchPresenceChanged>(app), 1);
+    assert_eq!(seen::<MatchmakerMatched>(app), 1);
+    assert_eq!(seen::<NotificationsReceived>(app), 1);
+}
+
+#[test]
+fn server_close_emits_socket_disconnected_with_info() {
+    let mut h = harness();
+    connect(&mut h);
+    h.fake.close_from_server(1000, "bye");
+    update_until(&mut h.app, |app| seen::<SocketDisconnected>(app) == 1);
+    let info = &h.app.world().resource::<Seen<SocketDisconnected>>().0[0].0;
+    assert_eq!(
+        *info,
+        DisconnectInfo {
+            code: 1000,
+            reason: "bye".into(),
+            remote: true
+        }
+    );
+}
+
+fn pings(h: &Harness) -> usize {
+    h.fake
+        .sent()
+        .iter()
+        .filter(|e| matches!(e.message, Some(Wire::Ping(_))))
+        .count()
+}
+
+#[test]
+fn resume_sends_an_immediate_ping() {
+    let mut h = harness();
+    connect(&mut h);
+    h.app.world_mut().write_message(AppLifecycle::WillResume);
+    for _ in 0..400 {
+        h.app.update();
+        if pings(&h) == 1 {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("no ping sent");
+}
+
+#[test]
+fn resume_while_disconnected_sends_nothing() {
+    let mut h = harness();
+    h.app.world_mut().write_message(AppLifecycle::WillResume);
+    for _ in 0..20 {
+        h.app.update();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(pings(&h), 0);
+}
+
+#[derive(Resource, Default)]
+struct Created(Option<Result<realtime::Match, Error>>);
+
+#[test]
+fn socket_request_result_reaches_the_task_entity() {
+    let mut h = harness();
+    connect(&mut h);
+    h.app.init_resource::<Created>();
+    let future = h.socket.create_match("");
+    h.app
+        .world_mut()
+        .commands()
+        .spawn_nakama_task(future)
+        .observe(
+            |done: On<NakamaTaskDone<realtime::Match>>, mut out: ResMut<Created>| {
+                out.0 = Some(done.result.clone());
+            },
+        );
+    update_until(&mut h.app, |app| {
+        app.world().resource::<Created>().0.is_some()
+    });
+    let created = h.app.world().resource::<Created>().0.clone().unwrap();
+    assert_eq!(created.unwrap().match_id, "m1");
+}
+
+#[derive(Resource, Default)]
+struct SameFrame(bool);
+
+fn read_after_nakama(mut reader: MessageReader<MatchDataReceived>, mut out: ResMut<SameFrame>) {
+    out.0 |= reader.read().count() > 0;
+}
+
+#[test]
+fn game_system_can_run_after_nakama_systems() {
+    let mut h = harness();
+    connect(&mut h);
+    h.app
+        .init_resource::<SameFrame>()
+        .add_systems(PreUpdate, read_after_nakama.after(NakamaSystems));
+    h.fake
+        .push(reply("", Wire::MatchData(realtime::MatchData::default())));
+    update_until(&mut h.app, |app| app.world().resource::<SameFrame>().0);
+}

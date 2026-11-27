@@ -25,4 +25,22 @@ fn prelude_and_reexport_cover_common_client_types() {
     ));
     assert!(creds.player_id.is_empty() && import.email && update.username.is_none());
     assert!(payload.fields.is_empty());
+
+    let config = SocketConfig::default();
+    let info = DisconnectInfo {
+        code: 1000,
+        reason: String::new(),
+        remote: false,
+    };
+    let _ = (NakamaSystems, SocketConnected, SocketDisconnected(info));
+    assert_eq!(config.protocol, Protocol::Protobuf);
+    let _ = std::any::type_name::<(
+        NakamaSocket,
+        SocketError,
+        MatchDataReceived,
+        MatchPresenceChanged,
+        MatchmakerMatched,
+        NotificationsReceived,
+        StatusPresenceChanged,
+    )>();
 }
