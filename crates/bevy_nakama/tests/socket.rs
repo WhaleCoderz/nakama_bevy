@@ -35,9 +35,8 @@ fn collect<T: Message + Clone>(mut reader: MessageReader<T>, mut seen: ResMut<Se
     seen.0.extend(reader.read().cloned());
 }
 
-fn harness() -> Harness {
-    let http = FakeHttpTransport::new(|_| json_response(404, serde_json::json!({})));
-    let client = Client::with_transport(ClientConfig::default(), http);
+/// A fake server that answers pings and match creates.
+fn fake_server() -> Arc<FakeSocketTransport> {
     let fake = FakeSocketTransport::new(Protocol::Protobuf);
     fake.on_send(|sent| match sent.message {
         Some(Wire::Ping(_)) => vec![reply(&sent.cid, Wire::Pong(realtime::Pong {}))],
@@ -50,6 +49,13 @@ fn harness() -> Harness {
         )],
         _ => vec![],
     });
+    fake
+}
+
+fn harness() -> Harness {
+    let http = FakeHttpTransport::new(|_| json_response(404, serde_json::json!({})));
+    let client = Client::with_transport(ClientConfig::default(), http);
+    let fake = fake_server();
     // No heartbeat, so every ping a test counts is one the plugin sent.
     let config = SocketConfig {
         heartbeat_interval: None,
