@@ -323,3 +323,26 @@ async fn connect_errors_never_mention_the_token() {
     let text = format!("{:?}", result.err().expect("connect must fail"));
     assert!(!text.contains("SECRET"), "{text}");
 }
+
+/// Games pass the TLS config they give HTTP, which may offer `h2`. An
+/// upgrade needs HTTP/1.1, so ALPN must offer only that.
+#[test]
+fn upgrade_tls_offers_only_http_1_1_over_alpn() {
+    let offered = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    let mut config = crate::tls::client_config().unwrap();
+    config.alpn_protocols = offered.clone();
+    let shared = Arc::new(config);
+    let upgrade = upgrade_tls(Arc::clone(&shared));
+    assert_eq!(upgrade.alpn_protocols, [b"http/1.1".to_vec()]);
+    assert_eq!(
+        shared.alpn_protocols, offered,
+        "the caller's config changed"
+    );
+}
+
+#[test]
+fn upgrade_tls_without_alpn_is_used_as_is() {
+    let shared = Arc::new(crate::tls::client_config().unwrap());
+    let upgrade = upgrade_tls(Arc::clone(&shared));
+    assert!(Arc::ptr_eq(&shared, &upgrade));
+}

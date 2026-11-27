@@ -83,7 +83,7 @@ async fn open_on(
 ) -> Result<(FrameSink, FrameStream), Error> {
     let connector = if target.tls {
         let tls = match request.tls {
-            Some(tls) => tls,
+            Some(tls) => upgrade_tls(tls),
             None => Arc::new(crate::tls::client_config()?),
         };
         Connector::Rustls(TlsConnector::from(tls))
@@ -106,6 +106,22 @@ async fn open_on(
         .with(|frame| ready(Ok::<_, Error>(to_message(frame))));
     let stream = stream.filter_map(|item| ready(from_message(item)));
     Ok((Box::pin(sink), Box::pin(stream)))
+}
+
+/// The only ALPN protocol a WebSocket upgrade can use.
+const HTTP_1_1: &[u8] = b"http/1.1";
+
+/// `tls` for a WebSocket upgrade. A config shared with HTTP may offer `h2`
+/// over ALPN, and a server that picks it cannot take the HTTP/1.1 upgrade,
+/// so a config with any ALPN protocols is cloned to offer only `http/1.1`.
+/// The caller's config is left unchanged.
+fn upgrade_tls(tls: Arc<rustls::ClientConfig>) -> Arc<rustls::ClientConfig> {
+    if tls.alpn_protocols.is_empty() {
+        return tls;
+    }
+    let mut upgrade = rustls::ClientConfig::clone(&tls);
+    upgrade.alpn_protocols = vec![HTTP_1_1.to_vec()];
+    Arc::new(upgrade)
 }
 
 /// Maps a refused upgrade to the same error shape as a failed REST call.
