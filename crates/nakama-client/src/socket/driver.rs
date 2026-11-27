@@ -75,7 +75,7 @@ pub(crate) async fn drive(
         }
     };
     drop(stream);
-    driver.finish(info);
+    driver.finish(info).await;
 }
 
 struct Driver {
@@ -249,7 +249,7 @@ impl Driver {
         ControlFlow::Continue(())
     }
 
-    fn finish(self, info: DisconnectInfo) {
+    async fn finish(self, info: DisconnectInfo) {
         let Driver {
             sink,
             mut commands,
@@ -264,7 +264,10 @@ impl Driver {
         for reply in pending.into_values() {
             let _ = reply.send(Err(Error::Disconnected(info.clone())));
         }
-        while let Ok(command) = commands.try_recv() {
+        // `recv`, not `try_recv`: after `close`, it waits for senders that
+        // hold a permit to push their command, and only then returns `None`.
+        // Permits are held only inside `Sender::send`, so this cannot stall.
+        while let Some(command) = commands.recv().await {
             reject(command, &info);
         }
         if let Some(done) = on_closed {
@@ -364,5 +367,43 @@ mod tests {
             received.try_recv(),
             Ok(RealtimeEvent::Disconnected(got)) if got == info
         ));
+    }
+
+    /// `Sender::send` reserves a permit, then pushes. A command pushed through
+    /// a permit taken before the driver closed the channel must still be
+    /// answered, not stranded in the closed channel.
+    #[tokio::test]
+    async fn command_sent_through_a_permit_held_across_the_end_is_rejected() {
+        let (events, _) = broadcast::channel(4);
+        let ctx = DriverContext {
+            protocol: Protocol::Protobuf,
+            request_timeout: Duration::from_secs(5),
+            events,
+        };
+        let (commands, receiver) = mpsc::channel(1);
+        let permit = commands.reserve().await.unwrap();
+        let driver = tokio::spawn(drive(ending_connection(), receiver, ctx));
+        let wait = Duration::from_secs(5);
+        let closed = async {
+            while !commands.is_closed() {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        };
+        tokio::time::timeout(wait, closed).await.unwrap();
+
+        let (reply, answer) = oneshot::channel();
+        permit.send(Command::Request {
+            cid: "1".into(),
+            message: envelope::Message::MatchCreate(MatchCreate::default()),
+            reply,
+        });
+        let info = DisconnectInfo {
+            code: close_code::TRANSPORT_ERROR,
+            reason: "connection closed without a close frame".into(),
+            remote: false,
+        };
+        let answer = tokio::time::timeout(wait, answer).await;
+        assert_eq!(answer, Ok(Ok(Err(Error::Disconnected(info)))));
+        assert!(tokio::time::timeout(wait, driver).await.is_ok());
     }
 }
