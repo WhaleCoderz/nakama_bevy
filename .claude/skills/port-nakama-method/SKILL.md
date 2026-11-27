@@ -7,8 +7,10 @@ description: Use when implementing a Nakama REST endpoint or realtime message in
 
 Repeat these steps for every endpoint or message. Pick the next `todo` row in `PARITY.md`.
 
+Tools are named by role (`code-navigation`, `upstream-sources`, `library-docs`, `test-runner`). The roles, their preferred tools and the fallback for each are in `.claude/skills/nakama-orchestrator/references/tools.md`.
+
 1. **Find the contract.** Look up the route const in `crates/nakama-client/src/generated/routes.rs` and the request and response messages in `proto/api/api.proto` (or `proto/rtapi/realtime.proto`). Parameters follow every proto field, even ones nakama-cpp omits.
-2. **Find the reference.** Read the nakama-cpp interface doc comment, implementation and test (the `nakama-cpp` column names the method). If nakama-cpp lacks it (`—`), use nakama-dotnet or nakama-js and the proto/swagger.
+2. **Find the reference.** Read the nakama-cpp interface doc comment, implementation and test (the `nakama-cpp` column names the method), using the `upstream-sources` role. If nakama-cpp lacks it (`—`), use nakama-dotnet or nakama-js and the proto/swagger.
 3. **Write the tests first.**
    - Unit test with the fake transport (`src/testing.rs`): assert route, method, query, body and auth header.
    - If the test server can exercise it, add an `#[ignore]` integration test in `crates/nakama-client/tests/`.
