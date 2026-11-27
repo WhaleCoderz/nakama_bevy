@@ -28,11 +28,12 @@ fn is_conventional(subject: &str) -> bool {
     TYPES.contains(&kind) && scope.is_none_or(|s| !s.is_empty() && s.chars().all(is_scope_char))
 }
 
-/// Returns the subjects that are neither merge commits nor conventional.
+/// Returns the subjects that are not conventional. Merge commits never get
+/// here: `run` lists commits with `git log --no-merges`.
 fn offending(subjects: &str) -> Vec<&str> {
     subjects
         .lines()
-        .filter(|s| !s.is_empty() && !s.starts_with("Merge "))
+        .filter(|s| !s.is_empty())
         .filter(|s| !is_conventional(s))
         .collect()
 }
@@ -101,9 +102,11 @@ mod tests {
         }
     }
 
+    /// `git log --no-merges` already drops merge commits, so a subject that
+    /// only looks like one is linted like any other.
     #[test]
-    fn merge_subjects_are_skipped() {
-        let log = "feat: ok\nMerge 1234 into 5678\nbad subject\n\n";
-        assert_eq!(offending(log), vec!["bad subject"]);
+    fn merge_like_subjects_are_linted() {
+        let log = "feat: ok\nMerge stuff\nbad subject\n\n";
+        assert_eq!(offending(log), vec!["Merge stuff", "bad subject"]);
     }
 }
