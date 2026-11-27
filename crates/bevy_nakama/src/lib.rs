@@ -11,8 +11,14 @@ pub use resource::{Nakama, NakamaPlugin};
 pub use session_events::SessionRefreshed;
 pub use task::{NakamaCommandsExt, NakamaTaskDone};
 
+/// The client this plugin is built on, for its full API (`api::*` messages,
+/// `pbjson_types`, ...) without a separate, separately versioned dependency.
+pub use nakama_client;
+
 /// Everything needed to use Nakama from a Bevy app.
 pub mod prelude {
     pub use crate::{Nakama, NakamaCommandsExt, NakamaPlugin, NakamaTaskDone, SessionRefreshed};
-    pub use nakama_client::{AuthOptions, ClientConfig, Error, FacebookImport, Session};
+    pub use nakama_client::{
+        AuthOptions, ClientConfig, Error, FacebookImport, GameCenterCredentials, GrpcCode, Session,
+    };
 }
