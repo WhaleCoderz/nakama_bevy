@@ -53,14 +53,16 @@ pub struct FacebookImport {
 }
 
 impl Default for FacebookImport {
-    /// `friends: true` and `email: true`.
+    /// `friends: false` and `email: true`: nakama-cpp `authenticateFacebook`
+    /// defaults `importFriends` to `false`, and Nakama imports the email when
+    /// `import_email` is absent.
     ///
-    /// When `sync` is absent, Nakama imports friends on link but not on
-    /// authenticate, and nakama-cpp `authenticateFacebook` defaults
-    /// `importFriends` to `false`. Set `friends: false` to match them.
+    /// Both are always sent, so [`Client::link_facebook`] sends `sync=false`
+    /// explicitly. Without `sync`, Nakama would import friends on link (but
+    /// not on authenticate).
     fn default() -> Self {
         FacebookImport {
-            friends: true,
+            friends: false,
             email: true,
         }
     }
@@ -323,11 +325,14 @@ mod tests {
         assert_auth_request(&fake.requests()[0], path, &extra, body);
     }
 
+    /// As nakama-cpp `importFriends = false` and Nakama's `import_email`
+    /// default. Both are sent, so a link never falls back to the server's
+    /// own `sync` default (import friends).
     #[test]
-    fn facebook_import_default_imports_friends_and_email() {
-        let import = FacebookImport::default();
-        assert!(import.friends);
-        assert!(import.email);
+    fn facebook_import_default_skips_friends_and_imports_email() {
+        let query = FacebookImport::default().into_query();
+        let expected = [("sync", "false"), ("import_email", "true")];
+        assert_eq!(query, expected.map(|(k, v)| (k, v.to_owned())));
     }
 
     #[tokio::test]
