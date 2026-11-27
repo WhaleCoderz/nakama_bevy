@@ -169,6 +169,7 @@ mod tests {
         REFRESH_PATH, header, json_body, path, paths, refresh_response, session_expiring_in,
     };
     use crate::testing::{FakeHttpTransport, fake_jwt, json_response};
+    use crate::transport::{BoxFuture, HttpRequest, HttpResponse, HttpTransport};
     use serde_json::json;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -210,10 +211,12 @@ mod tests {
     async fn refresh_before_call_when_expiring() {
         let fake = fake(|_| 200);
         let session = session_expiring_in(5, 7200);
+        let old = session.token();
 
         client(&fake).get_account(&session).await.unwrap();
 
         assert_eq!(paths(&fake), [REFRESH_PATH, ACCOUNT_PATH]);
+        assert_ne!(session.token(), old);
         let expected = format!("Bearer {}", session.token());
         let requests = fake.requests();
         assert_eq!(
@@ -305,15 +308,16 @@ mod tests {
         let session = session_expiring_in(5, 7200);
         let client = client(&fake);
 
-        let calls = futures::join!(
+        let (a, b, c, d, e) = futures::join!(
             client.get_account(&session),
             client.get_account(&session),
             client.get_account(&session),
             client.get_account(&session),
             client.get_account(&session),
         );
-        calls.0.unwrap();
-        calls.4.unwrap();
+        for result in [a, b, c, d, e] {
+            result.unwrap();
+        }
 
         let refreshes = paths(&fake).iter().filter(|p| *p == REFRESH_PATH).count();
         assert_eq!(refreshes, 1);
@@ -457,5 +461,106 @@ mod tests {
             "got {result:?}"
         );
         assert_eq!(paths(&fake), [ACCOUNT_PATH]);
+    }
+
+    #[tokio::test]
+    async fn unauthorized_with_expired_refresh_token_is_session_expired() {
+        let fake = fake(|_| 401);
+        let session = session_expiring_in(3600, -1);
+
+        let result = client(&fake).get_account(&session).await;
+
+        assert_eq!(result.unwrap_err(), Error::SessionExpired);
+        assert_eq!(paths(&fake), [ACCOUNT_PATH]);
+    }
+
+    #[tokio::test]
+    async fn unauthorized_then_rejected_refresh_returns_the_refresh_error() {
+        let fake = FakeHttpTransport::new(|request| {
+            let message = if path(request) == REFRESH_PATH {
+                "Refresh token invalid or expired."
+            } else {
+                "Auth token invalid"
+            };
+            json_response(401, json!({"code": 16, "message": message}))
+        });
+        let session = session_expiring_in(3600, 7200);
+
+        let result = client(&fake).get_account(&session).await;
+
+        assert!(
+            matches!(&result, Err(Error::Api { status: 401, message, .. })
+                if message == "Refresh token invalid or expired."),
+            "got {result:?}"
+        );
+        assert_eq!(paths(&fake), [ACCOUNT_PATH, REFRESH_PATH]);
+    }
+
+    #[tokio::test]
+    async fn expiring_without_refresh_token_and_persistent_401_is_returned() {
+        let fake = fake(|_| 401);
+        let session = session_without_refresh_token(5);
+
+        let result = client(&fake).get_account(&session).await;
+
+        assert!(
+            matches!(result, Err(Error::Api { status: 401, .. })),
+            "got {result:?}"
+        );
+        assert_eq!(paths(&fake), [ACCOUNT_PATH]);
+    }
+
+    /// Answers like Nakama: a refresh with `vars` replaces the session's vars
+    /// and one without keeps them (the initial session has none). Refreshes
+    /// without vars, the automatic ones, answer slowly, so an automatic
+    /// refresh that is not serialised with a manual one lands last.
+    struct VarsServer;
+
+    impl HttpTransport for VarsServer {
+        fn send(&self, request: HttpRequest) -> BoxFuture<Result<HttpResponse, Error>> {
+            Box::pin(async move {
+                if path(&request) != REFRESH_PATH {
+                    return Ok(json_response(200, json!({"user": {"id": "user-1"}})));
+                }
+                let body = json_body(&request);
+                let vars: Vec<(String, String)> = body["vars"]
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                    .map(|(k, v)| (k.clone(), v.as_str().unwrap_or_default().to_owned()))
+                    .collect();
+                let delay = if vars.is_empty() { 200 } else { 10 };
+                futures_timer::Delay::new(Duration::from_millis(delay)).await;
+                let vars: Vec<(&str, &str)> =
+                    vars.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+                let expires = now_unix() + 3600;
+                Ok(json_response(
+                    200,
+                    json!({
+                        "token": fake_jwt("user-1", "bob", expires, &vars),
+                        "refresh_token": fake_jwt("user-1", "bob", expires + 3600, &vars),
+                    }),
+                ))
+            })
+        }
+    }
+
+    /// A manual refresh is serialised with an automatic one on the same
+    /// session, so the caller's vars are never overwritten by a refresh
+    /// that started earlier.
+    #[tokio::test]
+    async fn manual_refresh_vars_survive_a_concurrent_auto_refresh() {
+        let client = Client::with_transport(ClientConfig::default(), Arc::new(VarsServer));
+        let session = session_expiring_in(5, 7200);
+        let vars = HashMap::from([("level".to_owned(), "2".to_owned())]);
+
+        let (account, manual) = futures::join!(
+            client.get_account(&session),
+            client.session_refresh(&session, vars),
+        );
+        account.unwrap();
+        manual.unwrap();
+
+        assert_eq!(session.vars().get("level").map(String::as_str), Some("2"));
     }
 }
