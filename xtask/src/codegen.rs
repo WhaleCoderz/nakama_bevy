@@ -38,6 +38,13 @@ pub fn run() -> Result<()> {
     prost_build::Config::new()
         .compile_well_known_types()
         .extern_path(".google.protobuf", "::pbjson_types")
+        // These carry a match token; `src/realtime.rs` hand-writes their
+        // `Debug` to redact it. A path also matches the message's nested
+        // types, so it covers each `Id` oneof and `MatchmakerUser` too.
+        .skip_debug([
+            ".nakama.realtime.MatchmakerMatched",
+            ".nakama.realtime.MatchJoin",
+        ])
         .out_dir(&out)
         .compile_fds(fds.clone())?;
 

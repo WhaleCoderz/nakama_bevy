@@ -62,3 +62,20 @@ pub struct NotificationsReceived(pub realtime::Notifications);
 /// about two frames) and must not be gated by states or run conditions.
 #[derive(Message, Clone, Debug)]
 pub struct StatusPresenceChanged(pub realtime::StatusPresenceEvent);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nakama_client::realtime::matchmaker_matched;
+
+    #[test]
+    fn matchmaker_matched_debug_hides_the_token() {
+        let matched = realtime::MatchmakerMatched {
+            id: Some(matchmaker_matched::Id::Token("SECRET-TOKEN".into())),
+            ..Default::default()
+        };
+        let debug = format!("{:?}", MatchmakerMatched(matched));
+        assert!(!debug.contains("SECRET-TOKEN"), "{debug}");
+        assert!(debug.contains("Token(<redacted>)"), "{debug}");
+    }
+}

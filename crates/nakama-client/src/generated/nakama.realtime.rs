@@ -491,6 +491,7 @@ pub struct MatchDataSend {
 }
 /// Join an existing realtime match.
 #[derive(Clone, PartialEq, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct MatchJoin {
     /// An optional set of key-value metadata pairs to be passed to the match handler, if any.
     #[prost(map = "string, string", tag = "3")]
@@ -502,6 +503,7 @@ pub struct MatchJoin {
 /// Nested message and enum types in `MatchJoin`.
 pub mod match_join {
     #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    #[prost(skip_debug)]
     pub enum Id {
         /// The match unique ID.
         #[prost(string, tag = "1")]
@@ -556,6 +558,7 @@ pub struct MatchmakerAdd {
 }
 /// A successful matchmaking result.
 #[derive(Clone, PartialEq, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct MatchmakerMatched {
     /// The matchmaking ticket that has completed.
     #[prost(string, tag = "1")]
@@ -573,6 +576,7 @@ pub struct MatchmakerMatched {
 /// Nested message and enum types in `MatchmakerMatched`.
 pub mod matchmaker_matched {
     #[derive(Clone, PartialEq, ::prost::Message)]
+    #[prost(skip_debug)]
     pub struct MatchmakerUser {
         /// User info.
         #[prost(message, optional, tag = "1")]
@@ -592,6 +596,7 @@ pub mod matchmaker_matched {
     }
     /// The match token or match ID to join.
     #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    #[prost(skip_debug)]
     pub enum Id {
         /// Match ID.
         #[prost(string, tag = "2")]

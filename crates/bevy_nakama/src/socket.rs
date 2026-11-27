@@ -84,7 +84,8 @@ impl SocketWriters<'_> {
             RealtimeEvent::StatusPresence(m) => {
                 self.status_presence.write(StatusPresenceChanged(m));
             }
-            other => warn!("unhandled realtime event: {other:?}"),
+            // A fixed string: an event's `Debug` may carry what must not be logged.
+            _ => warn!("realtime: skipping an event the plugin does not forward"),
         }
     }
 }
