@@ -327,6 +327,22 @@ async fn request_times_out_and_late_reply_is_ignored() {
     assert_eq!(f.events.try_recv().err(), Some(TryRecvError::Empty));
 }
 
+/// A request's deadline is capped, so a huge timeout cannot overflow
+/// `Instant` and panic the driver.
+#[tokio::test]
+async fn maximum_request_timeout_still_gets_the_reply() {
+    let f = fixture_with(SocketConfig {
+        request_timeout: Duration::MAX,
+        ..SocketConfig::default()
+    });
+    f.fake
+        .on_send(|sent| vec![envelope(&sent.cid, match_reply("m1"))]);
+    f.socket.connect(&session(), true).await.unwrap();
+    let reply = tokio::time::timeout(WAIT, f.socket.request(match_create())).await;
+    assert_eq!(reply, Ok(Ok(envelope("1", match_reply("m1")))));
+    assert!(f.socket.is_connected());
+}
+
 /// The paused-clock heartbeat tests are in `driver_tests.rs`; this one checks
 /// that the socket hands the driver its `heartbeat_interval`, in real time.
 #[tokio::test]

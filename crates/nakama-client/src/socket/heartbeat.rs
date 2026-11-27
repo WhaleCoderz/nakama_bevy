@@ -92,8 +92,9 @@ impl Heartbeat {
 }
 
 /// `wait` after `start`, capped at [`NEVER`] so a huge configured duration
-/// cannot overflow `Instant` and panic the driver.
-fn after(start: Instant, wait: Duration) -> Instant {
+/// cannot overflow `Instant` and panic the driver. Every deadline built from
+/// a configured duration goes through here.
+pub(super) fn after(start: Instant, wait: Duration) -> Instant {
     start + wait.min(NEVER)
 }
 

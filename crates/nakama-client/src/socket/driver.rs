@@ -217,7 +217,7 @@ impl Driver {
             // A missing pong fails the connection, not only the request.
             self.heartbeat.ping_sent(cid);
         } else {
-            let deadline = Instant::now() + self.ctx.request_timeout;
+            let deadline = heartbeat::after(Instant::now(), self.ctx.request_timeout);
             self.deadlines.push_back((deadline, cid));
         }
         self.write(frame).await
