@@ -1,4 +1,13 @@
-//! WebSocket frame type shared by the socket and its transports.
+//! The WebSocket transport seam: frames, connect requests and the transport trait.
+
+use crate::Error;
+use futures_core::Stream;
+use futures_sink::Sink;
+use std::fmt;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::time::Duration;
 
 /// One WebSocket frame, as seen by the realtime socket.
 ///
@@ -16,4 +25,68 @@ pub enum Frame {
         /// Close reason sent by the peer, possibly empty.
         reason: String,
     },
+}
+
+/// The write half of an open WebSocket connection.
+pub type FrameSink = Pin<Box<dyn Sink<Frame, Error = Error> + Send>>;
+/// The read half of an open WebSocket connection. Ends when the peer closes.
+pub type FrameStream = Pin<Box<dyn Stream<Item = Result<Frame, Error>> + Send>>;
+
+/// The future returned by [`SocketTransport::connect`].
+pub type ConnectFuture =
+    Pin<Box<dyn Future<Output = Result<(FrameSink, FrameStream), Error>> + Send>>;
+
+/// What a transport needs to open one WebSocket connection.
+///
+/// `Debug` prints the URL without its query string, because the query holds the
+/// session token.
+#[derive(Clone)]
+pub struct ConnectRequest {
+    /// Absolute `ws://` or `wss://` URL, including the token in its query.
+    pub url: String,
+    /// TLS settings for `wss://`. `None` uses this crate's default config.
+    pub tls: Option<Arc<rustls::ClientConfig>>,
+    /// Maximum time to wait for the connection to open.
+    pub timeout: Duration,
+}
+
+impl fmt::Debug for ConnectRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let url = match self.url.split_once('?') {
+            Some((base, _)) => format!("{base}?<redacted>"),
+            None => self.url.clone(),
+        };
+        f.debug_struct("ConnectRequest")
+            .field("url", &url)
+            .field("tls", &self.tls.as_ref().map(|_| "<custom>"))
+            .field("timeout", &self.timeout)
+            .finish()
+    }
+}
+
+/// Opens WebSocket connections. Implemented by
+/// [`WebSocketsTransport`](super::WebSocketsTransport) and test fakes.
+pub trait SocketTransport: Send + Sync {
+    /// Opens a connection. Timeouts and failures are errors; a refused
+    /// upgrade is an [`Error::Api`] with the HTTP status.
+    fn connect(&self, request: ConnectRequest) -> ConnectFuture;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn connect_request_debug_redacts_query() {
+        let r = ConnectRequest {
+            url: "ws://h:1/ws?token=SECRET&status=true".into(),
+            tls: None,
+            timeout: Duration::from_secs(1),
+        };
+        let s = format!("{r:?}");
+        assert!(
+            !s.contains("SECRET") && s.contains("ws://h:1/ws?<redacted>"),
+            "{s}"
+        );
+    }
 }

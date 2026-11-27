@@ -2,9 +2,13 @@
 
 mod reqwest;
 mod socket;
+mod websockets;
 
 pub use self::reqwest::ReqwestTransport;
-pub use self::socket::Frame;
+pub use self::socket::{
+    ConnectFuture, ConnectRequest, Frame, FrameSink, FrameStream, SocketTransport,
+};
+pub use self::websockets::WebSocketsTransport;
 
 use crate::Error;
 use std::future::Future;

@@ -3,6 +3,7 @@
 pub(crate) mod codec;
 mod config;
 mod event;
+mod url;
 
 pub use config::{
     DEFAULT_CONNECT_TIMEOUT, DEFAULT_EVENT_CAPACITY, DEFAULT_HEARTBEAT_INTERVAL,
