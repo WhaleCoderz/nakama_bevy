@@ -290,6 +290,33 @@ async fn push_without_cid_is_broadcast() {
     }
 }
 
+/// An `Error` with no `cid` answers no request; it reaches the game as an
+/// event, code and message intact.
+#[tokio::test]
+async fn error_push_without_cid_becomes_an_error_event() {
+    let mut f = fixture();
+    f.socket.connect(&session(), true).await.unwrap();
+    assert!(matches!(
+        next_event(&mut f.events).await,
+        RealtimeEvent::Connected
+    ));
+    let error = realtime::Error {
+        code: 3,
+        message: "bad input".into(),
+        context: [("field".into(), "name".into())].into(),
+    };
+    f.fake.push(envelope("", Message::Error(error.clone())));
+    match next_event(&mut f.events).await {
+        RealtimeEvent::Error(pushed) => {
+            assert_eq!(pushed.code, 3);
+            assert_eq!(pushed.message, "bad input");
+            assert_eq!(pushed, error);
+        }
+        other => panic!("expected Error, got {other:?}"),
+    }
+    assert!(f.socket.is_connected());
+}
+
 #[tokio::test]
 async fn unknown_push_and_malformed_frame_keep_socket_up() {
     let mut f = fixture();

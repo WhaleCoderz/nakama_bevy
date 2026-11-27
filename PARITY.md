@@ -106,12 +106,12 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | channel_message_update | Realtime | updateChatMessage |  |  | todo |
 | channel_message_remove | Realtime | removeChatMessage |  |  | todo |
 | channel_presence_event | Realtime | onChannelPresence |  |  | todo |
-| error | Realtime | onError | `Error::Realtime`, `RealtimeEvent::Error` | `src/socket/tests.rs::realtime_error_reply_becomes_error_realtime` | done |
-| match | Realtime | joinMatch | `Socket::join_match`, `Socket::join_match_by_token` | `tests/realtime_match.rs::two_players_exchange_match_data` | done |
+| error | Realtime | onError | `Error::Realtime`, `RealtimeEvent::Error` | `src/socket/tests.rs::realtime_error_reply_becomes_error_realtime`, `src/socket/tests.rs::error_push_without_cid_becomes_an_error_event` | done |
+| match | Realtime | joinMatch | `Socket::join_match`, `Socket::join_match_by_token` | `tests/realtime_match.rs::two_players_exchange_match_data`, `tests/realtime_match.rs::matchmaker_pairs_two_users_and_join_by_token` | done |
 | match_create | Realtime | createMatch | `Socket::create_match` | `tests/realtime_match.rs::create_match` | done |
 | match_data | Realtime | onMatchData | `RealtimeEvent::MatchData` | `tests/realtime_match.rs::two_players_exchange_match_data` | done |
 | match_data_send | Realtime | sendMatchData | `Socket::send_match_data` | `tests/realtime_match.rs::two_players_exchange_match_data` | done |
-| match_join | Realtime | joinMatch, joinMatchByToken | `Socket::join_match`, `Socket::join_match_by_token` | `tests/realtime_match.rs::two_players_exchange_match_data` | done |
+| match_join | Realtime | joinMatch, joinMatchByToken | `Socket::join_match`, `Socket::join_match_by_token` | `tests/realtime_match.rs::two_players_exchange_match_data`, `tests/realtime_match.rs::matchmaker_pairs_two_users_and_join_by_token` | done |
 | match_leave | Realtime | leaveMatch | `Socket::leave_match` | `tests/realtime_match.rs::two_players_exchange_match_data` | done |
 | match_presence_event | Realtime | onMatchPresence | `RealtimeEvent::MatchPresence` | `tests/realtime_match.rs::two_players_exchange_match_data` | done |
 | matchmaker_add | Realtime | addMatchmaker | `Socket::add_matchmaker` | `tests/realtime_match.rs::matchmaker_pairs_two_users_and_join_by_token` | done |
