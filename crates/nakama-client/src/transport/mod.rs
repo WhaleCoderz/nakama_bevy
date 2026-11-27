@@ -1,8 +1,10 @@
 //! HTTP transport abstraction.
 
 mod reqwest;
+mod socket;
 
 pub use self::reqwest::ReqwestTransport;
+pub use self::socket::Frame;
 
 use crate::Error;
 use std::future::Future;

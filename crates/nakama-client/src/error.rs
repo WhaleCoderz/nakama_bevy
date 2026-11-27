@@ -1,5 +1,8 @@
 //! Error types shared by the whole client.
 
+use crate::socket::DisconnectInfo;
+use std::collections::HashMap;
+
 /// Errors returned by every fallible operation of this crate.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -32,6 +35,76 @@ pub enum Error {
     /// Unexpected internal failure, for example a task join error.
     #[error("internal error: {0}")]
     Internal(String),
+    /// The server answered a realtime request with an error.
+    #[error("realtime error {code:?}: {message}")]
+    Realtime {
+        /// Error code reported by the server.
+        code: RealtimeErrorCode,
+        /// Human-readable message reported by the server.
+        message: String,
+        /// Extra details, which differ for each error.
+        context: HashMap<String, String>,
+    },
+    /// The operation needs a connected socket.
+    #[error("socket is not connected")]
+    NotConnected,
+    /// The socket is already connected.
+    #[error("socket is already connected")]
+    AlreadyConnected,
+    /// The socket disconnected before the operation finished.
+    #[error("socket disconnected (code {}): {}", .0.code, .0.reason)]
+    Disconnected(DisconnectInfo),
+}
+
+/// Error codes of a realtime `Error` message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum RealtimeErrorCode {
+    /// The server hit an unexpected runtime exception (0).
+    RuntimeException,
+    /// The server did not recognize the payload (1).
+    UnrecognizedPayload,
+    /// A required payload was missing (2).
+    MissingPayload,
+    /// The input was invalid (3).
+    BadInput,
+    /// The match was not found (4).
+    MatchNotFound,
+    /// The match rejected the join (5).
+    MatchJoinRejected,
+    /// The runtime function was not found (6).
+    RuntimeFunctionNotFound,
+    /// The runtime function raised an exception (7).
+    RuntimeFunctionException,
+    /// A code this client does not know.
+    Unknown(i32),
+}
+
+impl RealtimeErrorCode {
+    /// Maps a numeric code (0..=7) to its variant; anything else is `Unknown`.
+    pub fn from_i32(code: i32) -> Self {
+        match code {
+            0 => Self::RuntimeException,
+            1 => Self::UnrecognizedPayload,
+            2 => Self::MissingPayload,
+            3 => Self::BadInput,
+            4 => Self::MatchNotFound,
+            5 => Self::MatchJoinRejected,
+            6 => Self::RuntimeFunctionNotFound,
+            7 => Self::RuntimeFunctionException,
+            other => Self::Unknown(other),
+        }
+    }
+}
+
+impl From<crate::realtime::Error> for Error {
+    fn from(e: crate::realtime::Error) -> Self {
+        Error::Realtime {
+            code: RealtimeErrorCode::from_i32(e.code),
+            message: e.message,
+            context: e.context,
+        }
+    }
 }
 
 /// Standard gRPC status codes, as reported in Nakama error bodies.
@@ -108,5 +181,45 @@ mod tests {
         assert_eq!(GrpcCode::from_i32(16), GrpcCode::Unauthenticated);
         assert_eq!(GrpcCode::from_i32(5), GrpcCode::NotFound);
         assert_eq!(GrpcCode::from_i32(99), GrpcCode::Unknown);
+    }
+
+    #[test]
+    fn realtime_error_maps_code_message_and_context() {
+        let e: Error = crate::realtime::Error {
+            code: 4,
+            message: "gone".into(),
+            context: [("k".into(), "v".into())].into(),
+        }
+        .into();
+        assert_eq!(
+            e,
+            Error::Realtime {
+                code: RealtimeErrorCode::MatchNotFound,
+                message: "gone".into(),
+                context: [("k".into(), "v".into())].into(),
+            }
+        );
+        assert_eq!(
+            RealtimeErrorCode::from_i32(99),
+            RealtimeErrorCode::Unknown(99)
+        );
+        assert_eq!(
+            RealtimeErrorCode::from_i32(7),
+            RealtimeErrorCode::RuntimeFunctionException
+        );
+    }
+
+    #[test]
+    fn socket_state_errors_display() {
+        assert_eq!(Error::NotConnected.to_string(), "socket is not connected");
+        let info = DisconnectInfo {
+            code: 4000,
+            reason: "ping".into(),
+            remote: false,
+        };
+        assert_eq!(
+            Error::Disconnected(info).to_string(),
+            "socket disconnected (code 4000): ping"
+        );
     }
 }

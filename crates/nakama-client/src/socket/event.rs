@@ -1,0 +1,90 @@
+//! Events the server pushes to a realtime socket, and disconnect details.
+
+use crate::realtime::{self, envelope};
+
+/// Close codes the client uses when it ends a connection itself.
+pub mod close_code {
+    /// Normal closure, as defined by RFC 6455.
+    pub const NORMAL_CLOSURE: u16 = 1000;
+    /// The server stopped answering heartbeat pings.
+    pub const HEARTBEAT_FAILURE: u16 = 4000;
+    /// The transport failed while reading or writing.
+    pub const TRANSPORT_ERROR: u16 = 4001;
+}
+
+/// Why and how a socket disconnected.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DisconnectInfo {
+    /// WebSocket close code; see [`close_code`] for the codes the client sets.
+    pub code: u16,
+    /// Close reason, possibly empty.
+    pub reason: String,
+    /// `true` when the server closed the connection, `false` when the client did.
+    pub remote: bool,
+}
+
+/// An event on a realtime socket that is not the reply to a request.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub enum RealtimeEvent {
+    /// The socket connected.
+    Connected,
+    /// The socket disconnected.
+    Disconnected(DisconnectInfo),
+    /// The server pushed an error that belongs to no request.
+    Error(realtime::Error),
+    /// Data was sent to a match the user is in.
+    MatchData(realtime::MatchData),
+    /// Users joined or left a match the user is in.
+    MatchPresence(realtime::MatchPresenceEvent),
+    /// The matchmaker found a match.
+    MatchmakerMatched(realtime::MatchmakerMatched),
+    /// The user received notifications.
+    Notifications(realtime::Notifications),
+    /// Followed users changed their online status.
+    StatusPresence(realtime::StatusPresenceEvent),
+}
+
+impl RealtimeEvent {
+    /// Maps a server-push message to its event; `None` for any other message.
+    // Used by the socket driver, which lands with the next task.
+    #[allow(dead_code)]
+    pub(crate) fn from_push(message: envelope::Message) -> Option<RealtimeEvent> {
+        match message {
+            envelope::Message::Error(m) => Some(Self::Error(m)),
+            envelope::Message::MatchData(m) => Some(Self::MatchData(m)),
+            envelope::Message::MatchPresenceEvent(m) => Some(Self::MatchPresence(m)),
+            envelope::Message::MatchmakerMatched(m) => Some(Self::MatchmakerMatched(m)),
+            envelope::Message::Notifications(m) => Some(Self::Notifications(m)),
+            envelope::Message::StatusPresenceEvent(m) => Some(Self::StatusPresence(m)),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn from_push_maps_server_pushes_only() {
+        use envelope::Message as M;
+        let pushes = [
+            (M::Error(Default::default()), "Error"),
+            (M::MatchData(Default::default()), "MatchData"),
+            (M::MatchPresenceEvent(Default::default()), "MatchPresence"),
+            (
+                M::MatchmakerMatched(Default::default()),
+                "MatchmakerMatched",
+            ),
+            (M::Notifications(Default::default()), "Notifications"),
+            (M::StatusPresenceEvent(Default::default()), "StatusPresence"),
+        ];
+        for (message, name) in pushes {
+            let event = RealtimeEvent::from_push(message).expect(name);
+            assert!(format!("{event:?}").starts_with(name), "{name}: {event:?}");
+        }
+        assert!(RealtimeEvent::from_push(M::Pong(Default::default())).is_none());
+        assert!(RealtimeEvent::from_push(M::ChannelMessage(Default::default())).is_none());
+    }
+}
