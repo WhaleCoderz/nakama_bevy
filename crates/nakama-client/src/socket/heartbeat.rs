@@ -1,6 +1,7 @@
 //! The heartbeat's clock, after nakama-cpp `NRtClient::heartbeat`. A ping goes
-//! out once a full interval passes with nothing sent. A ping whose pong does
-//! not arrive within the next interval means the connection is dead.
+//! out once a full interval passes with nothing sent and no request awaiting
+//! its reply. A ping whose pong does not arrive within the next interval means
+//! the connection is dead, whether or not requests are pending.
 
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -62,16 +63,23 @@ impl Heartbeat {
         !self.pings.is_empty()
     }
 
-    /// When the heartbeat next needs the driver. While a ping awaits its
-    /// pong, that is the pong's deadline, and no other ping goes out.
-    /// Otherwise it is the end of the idle interval, if the heartbeat is on.
-    pub(super) fn next_wake(&self) -> Option<Instant> {
-        match self.pings.front() {
-            Some((deadline, _)) => Some(*deadline),
-            None => self
-                .interval
-                .map(|interval| after(self.last_sent, interval)),
+    /// When the heartbeat next needs the driver, in nakama-cpp's order:
+    /// 1. While a ping awaits its pong, the pong's deadline. No other ping
+    ///    goes out, and pending requests do not postpone the deadline.
+    /// 2. While `requests_pending`, never. As in nakama-cpp, a pending request
+    ///    may mean a bulk transfer the ping would queue behind, so its reply
+    ///    or its timeout stands in for the heartbeat.
+    /// 3. Otherwise, the end of the idle interval, if the heartbeat is on.
+    ///    Idleness counts from the last send, so it can already be over.
+    pub(super) fn next_wake(&self, requests_pending: bool) -> Option<Instant> {
+        if let Some((deadline, _)) = self.pings.front() {
+            return Some(*deadline);
         }
+        if requests_pending {
+            return None;
+        }
+        let interval = self.interval?;
+        Some(after(self.last_sent, interval))
     }
 }
 
@@ -88,15 +96,24 @@ mod tests {
     #[test]
     fn huge_durations_do_not_overflow() {
         let mut heartbeat = Heartbeat::new(Some(Duration::MAX), Duration::MAX);
-        assert!(heartbeat.next_wake().is_some());
+        assert!(heartbeat.next_wake(false).is_some());
         heartbeat.ping_sent("1".into());
-        assert!(heartbeat.next_wake().is_some());
+        assert!(heartbeat.next_wake(false).is_some());
+    }
+
+    #[test]
+    fn pending_requests_hold_the_idle_ping_but_not_the_pong_deadline() {
+        let mut heartbeat = Heartbeat::new(Some(Duration::from_secs(5)), Duration::from_secs(15));
+        assert!(heartbeat.next_wake(false).is_some());
+        assert_eq!(heartbeat.next_wake(true), None);
+        heartbeat.ping_sent("1".into());
+        assert!(heartbeat.next_wake(true).is_some());
     }
 
     #[test]
     fn any_reply_under_the_cid_ends_the_wait() {
         let mut heartbeat = Heartbeat::new(None, Duration::from_secs(1));
-        assert_eq!(heartbeat.next_wake(), None);
+        assert_eq!(heartbeat.next_wake(false), None);
         heartbeat.ping_sent("1".into());
         heartbeat.ping_sent("2".into());
         heartbeat.answered("1");
@@ -104,6 +121,6 @@ mod tests {
         assert!(heartbeat.is_awaiting_pong());
         heartbeat.answered("2");
         assert!(!heartbeat.is_awaiting_pong());
-        assert_eq!(heartbeat.next_wake(), None);
+        assert_eq!(heartbeat.next_wake(false), None);
     }
 }

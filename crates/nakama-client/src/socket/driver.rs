@@ -80,7 +80,7 @@ pub(crate) async fn drive(
     };
     let info = loop {
         let deadline = driver.deadlines.front().map(|(at, _)| *at);
-        let beat = driver.heartbeat.next_wake();
+        let beat = driver.heartbeat.next_wake(!driver.pending.is_empty());
         let flow = tokio::select! {
             frame = stream.next() => driver.on_frame(frame),
             command = driver.commands.recv() => driver.on_command(command).await,
@@ -382,13 +382,17 @@ async fn sleep_until(deadline: Option<Instant>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::realtime::{MatchCreate, MatchDataSend, Ping, Pong};
+    use crate::realtime::{Match, MatchCreate, MatchDataSend, Ping, Pong};
     use crate::testing::FakeSocketTransport;
     use crate::transport::{ConnectRequest, SocketTransport};
     use futures_util::{sink, stream};
     use tokio::task::JoinHandle;
 
     const INTERVAL: Duration = Duration::from_secs(5);
+    /// More pongs than any test needs. A heartbeat whose wake time stays in
+    /// the past would ping forever and keep a paused clock from advancing,
+    /// so the responder panics instead, and the test fails rather than hangs.
+    const MAX_PONGS: usize = 1_000;
     const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 
     fn context(
@@ -459,13 +463,18 @@ mod tests {
             tokio::time::sleep_until(self.start + Duration::from_millis(millis)).await;
         }
 
-        /// Answers every ping with a pong of the same cid.
+        /// Answers every ping with a pong of the same cid, up to [`MAX_PONGS`].
         fn answer_pings(&self) {
-            self.fake.on_send(|sent| match sent.message {
-                Some(envelope::Message::Ping(_)) => vec![Envelope {
-                    cid: sent.cid.clone(),
-                    message: Some(envelope::Message::Pong(Pong {})),
-                }],
+            let answered = std::sync::atomic::AtomicUsize::new(0);
+            self.fake.on_send(move |sent| match sent.message {
+                Some(envelope::Message::Ping(_)) => {
+                    let count = answered.fetch_add(1, Ordering::Relaxed);
+                    assert!(count < MAX_PONGS, "runaway heartbeat");
+                    vec![Envelope {
+                        cid: sent.cid.clone(),
+                        message: Some(envelope::Message::Pong(Pong {})),
+                    }]
+                }
                 _ => vec![],
             });
         }
@@ -479,16 +488,31 @@ mod tests {
             assert_eq!(done.await, Ok(Ok(())));
         }
 
-        /// Sends a ping as `Socket::ping` does; the receiver gets its reply.
-        async fn ping(&self) -> oneshot::Receiver<Result<Envelope, Error>> {
+        /// Sends a request as `Socket::request` does; the receiver gets its
+        /// reply.
+        async fn request(
+            &self,
+            message: envelope::Message,
+        ) -> oneshot::Receiver<Result<Envelope, Error>> {
             let (reply, answer) = oneshot::channel();
+            let cid = next_cid(&self.next_cid);
             let command = Command::Request {
-                cid: next_cid(&self.next_cid),
-                message: envelope::Message::Ping(Ping {}),
+                cid,
+                message,
                 reply,
             };
             assert!(self.commands.send(command).await.is_ok());
             answer
+        }
+
+        /// Sends a ping as `Socket::ping` does.
+        async fn ping(&self) -> oneshot::Receiver<Result<Envelope, Error>> {
+            self.request(envelope::Message::Ping(Ping {})).await
+        }
+
+        async fn match_create(&self) -> oneshot::Receiver<Result<Envelope, Error>> {
+            let message = envelope::Message::MatchCreate(MatchCreate::default());
+            self.request(message).await
         }
 
         fn pings(&self) -> usize {
@@ -559,6 +583,47 @@ mod tests {
         h.at(10_001).await;
         h.assert_heartbeat_failure();
         assert_eq!(h.pings(), 1, "no second ping while the first is unanswered");
+    }
+
+    /// Ruling R11, as in nakama-cpp: no idle ping while a request awaits its
+    /// reply. Idleness counts from the last send, so once the request
+    /// resolves after more than an interval, the ping goes out at once.
+    #[tokio::test(start_paused = true)]
+    async fn pending_request_postpones_the_idle_ping() {
+        let h = Harness::start(Some(INTERVAL)).await;
+        h.answer_pings();
+        let answer = h.match_create().await;
+        h.at(5_001).await;
+        assert_eq!(h.pings(), 0, "a request is pending");
+        h.at(7_000).await;
+        let reply = Envelope {
+            cid: "1".into(),
+            message: Some(envelope::Message::Match(Match::default())),
+        };
+        h.fake.push(reply.clone());
+        assert_eq!(answer.await, Ok(Ok(reply)));
+        h.at(7_001).await;
+        assert_eq!(h.pings(), 1);
+        h.at(11_999).await;
+        assert_eq!(h.pings(), 1, "the next one waits a full interval");
+        assert!(!h.driver.is_finished());
+    }
+
+    /// Ruling R11: a heartbeat ping already sent still fails the connection,
+    /// even while a later request is pending.
+    #[tokio::test(start_paused = true)]
+    async fn pending_request_does_not_postpone_the_pong_deadline() {
+        let mut h = Harness::start(Some(INTERVAL)).await;
+        h.at(5_001).await;
+        assert_eq!(h.pings(), 1);
+        h.at(6_000).await;
+        let answer = h.match_create().await;
+        h.at(9_999).await;
+        assert!(!h.driver.is_finished());
+        h.at(10_001).await;
+        h.assert_heartbeat_failure();
+        let expected = Err(Error::Disconnected(heartbeat_failure()));
+        assert_eq!(answer.await, Ok(expected));
     }
 
     #[tokio::test(start_paused = true)]
