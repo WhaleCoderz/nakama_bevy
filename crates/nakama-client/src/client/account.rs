@@ -1,7 +1,7 @@
 //! Healthcheck, session refresh/logout and account endpoints.
 
 use super::Client;
-use super::refresh::{bearer_call, bearer_call_unit, refresh};
+use super::refresh::{bearer_call, bearer_call_unit, refresh, with_bearer};
 use super::request::{NO_BODY, call_unit};
 use crate::{Error, Session, api, routes};
 use std::collections::HashMap;
@@ -20,6 +20,8 @@ impl Client {
     ///
     /// Updates `session` in place (every clone sees the new tokens), returns
     /// the same handle and announces it on [`Client::session_refreshed`].
+    /// It waits for an automatic refresh of the same session that is in
+    /// flight, so that refresh cannot overwrite the new tokens and `vars`.
     pub fn session_refresh(
         &self,
         session: &Session,
@@ -27,30 +29,40 @@ impl Client {
     ) -> impl Future<Output = Result<Session, Error>> + Send + use<> {
         let session = session.clone();
         self.run(move |inner| async move {
+            let refreshing = session.refresh_lock().lock().await;
             refresh(&inner, &session, vars).await?;
+            drop(refreshing);
             Ok(session)
         })
     }
 
     /// Logs the session out, invalidating its auth and refresh tokens.
+    ///
+    /// Like every authenticated call, it first refreshes a token that is
+    /// about to expire, and refreshes and resends once after a 401. Nakama
+    /// rejects an expired token before it logs anything out, so this lets a
+    /// game log out after idling past the token's lifetime. The body carries
+    /// the tokens in use after any refresh.
+    ///
+    /// [`Error::SessionExpired`] means the refresh token has expired too, so
+    /// the session cannot be renewed: treat it as already logged out.
+    ///
+    /// nakama-cpp: `sessionLogout`.
     pub fn session_logout(
         &self,
         session: &Session,
     ) -> impl Future<Output = Result<(), Error>> + Send + use<> {
         let session = session.clone();
         self.run(move |inner| async move {
-            let data = session.data();
-            let body = api::SessionLogoutRequest {
-                token: data.token.clone(),
-                refresh_token: data.refresh_token.clone(),
-            };
-            call_unit(
-                &inner,
-                &routes::SESSION_LOGOUT,
-                &[],
-                Some(&body),
-                Some(&data.token),
-            )
+            let inner = &*inner;
+            with_bearer(inner, &session, true, |data| async move {
+                let body = api::SessionLogoutRequest {
+                    token: data.token.clone(),
+                    refresh_token: data.refresh_token.clone(),
+                };
+                let route = &routes::SESSION_LOGOUT;
+                call_unit(inner, route, &[], Some(&body), Some(&data.token)).await
+            })
             .await
         })
     }
@@ -139,10 +151,17 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::client::fixtures::{FAR_FUTURE, client, header, json_body};
+    use crate::client::fixtures::{
+        FAR_FUTURE, REFRESH_PATH, client, header, json_body, path, paths, refresh_response,
+        session_expiring_in,
+    };
     use crate::testing::{FakeHttpTransport, fake_jwt, json_response};
-    use crate::transport::HttpMethod;
+    use crate::transport::{HttpMethod, HttpRequest};
     use serde_json::json;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    const LOGOUT_PATH: &str = "/v2/session/logout";
 
     fn session() -> Session {
         let token = fake_jwt("user-1", "bob", FAR_FUTURE, &[]);
@@ -209,14 +228,26 @@ mod tests {
         assert_eq!(json_body(request), json!({"token": old_refresh}));
     }
 
-    #[tokio::test]
-    async fn session_logout_sends_both_tokens() {
-        let fake = FakeHttpTransport::new(|_| json_response(200, json!({})));
-        let session = session();
+    /// Answers refreshes with a fresh session and the n-th logout with
+    /// status `logout(n)`.
+    fn logout_fake(
+        logout: impl Fn(usize) -> u16 + Send + Sync + 'static,
+    ) -> Arc<FakeHttpTransport> {
+        let logouts = AtomicUsize::new(0);
+        FakeHttpTransport::new(move |request| {
+            if path(request) == REFRESH_PATH {
+                return json_response(200, refresh_response());
+            }
+            match logout(logouts.fetch_add(1, Ordering::SeqCst) + 1) {
+                200 => json_response(200, json!({})),
+                status => json_response(status, json!({"code": 16, "message": "no"})),
+            }
+        })
+    }
 
-        client(&fake).session_logout(&session).await.unwrap();
-
-        let request = &fake.requests()[0];
+    /// Asserts a logout that carries the current tokens of `session` in
+    /// both the `Authorization` header and the body.
+    fn assert_logout(request: &HttpRequest, session: &Session) {
         let expected = format!("Bearer {}", session.token());
         assert_eq!(request.method, HttpMethod::Post);
         assert_eq!(request.url, "http://127.0.0.1:7350/v2/session/logout");
@@ -225,6 +256,56 @@ mod tests {
             json_body(request),
             json!({"token": session.token(), "refresh_token": session.refresh_token()})
         );
+    }
+
+    #[tokio::test]
+    async fn session_logout_sends_both_tokens() {
+        let fake = logout_fake(|_| 200);
+        let session = session();
+
+        client(&fake).session_logout(&session).await.unwrap();
+
+        assert_eq!(paths(&fake), [LOGOUT_PATH]);
+        assert_logout(&fake.requests()[0], &session);
+    }
+
+    /// Nakama rejects an expired bearer before its logout handler runs, so
+    /// an expiring token is refreshed first and the new tokens logged out.
+    #[tokio::test]
+    async fn session_logout_refreshes_an_expiring_token_first() {
+        let fake = logout_fake(|_| 200);
+        let session = session_expiring_in(5, 7200);
+        let old = session.token();
+
+        client(&fake).session_logout(&session).await.unwrap();
+
+        assert_eq!(paths(&fake), [REFRESH_PATH, LOGOUT_PATH]);
+        assert_ne!(session.token(), old);
+        assert_logout(&fake.requests()[1], &session);
+    }
+
+    #[tokio::test]
+    async fn session_logout_resends_the_new_tokens_after_401() {
+        let fake = logout_fake(|n| if n == 1 { 401 } else { 200 });
+        let session = session();
+        let old = session.token();
+
+        client(&fake).session_logout(&session).await.unwrap();
+
+        assert_eq!(paths(&fake), [LOGOUT_PATH, REFRESH_PATH, LOGOUT_PATH]);
+        assert_ne!(session.token(), old);
+        assert_logout(&fake.requests()[2], &session);
+    }
+
+    #[tokio::test]
+    async fn session_logout_with_expired_refresh_token_is_session_expired() {
+        let fake = logout_fake(|_| 200);
+        let session = session_expiring_in(5, -1);
+
+        let result = client(&fake).session_logout(&session).await;
+
+        assert_eq!(result, Err(Error::SessionExpired));
+        assert!(fake.requests().is_empty());
     }
 
     fn query_pairs(request: &crate::transport::HttpRequest) -> Vec<(String, String)> {
@@ -241,13 +322,19 @@ mod tests {
         let session = session();
 
         client(&fake)
-            .get_users(&session, &["a", "b"], &["c"], &[])
+            .get_users(&session, &["a", "b"], &["c"], &["fb-1", "fb-2"])
             .await
             .unwrap();
 
         let request = &fake.requests()[0];
-        let expected = [("ids", "a"), ("ids", "b"), ("usernames", "c")]
-            .map(|(k, v)| (k.to_owned(), v.to_owned()));
+        let expected = [
+            ("ids", "a"),
+            ("ids", "b"),
+            ("usernames", "c"),
+            ("facebook_ids", "fb-1"),
+            ("facebook_ids", "fb-2"),
+        ]
+        .map(|(k, v)| (k.to_owned(), v.to_owned()));
         assert_eq!(request.method, HttpMethod::Get);
         assert_eq!(
             request.url.split('?').next(),

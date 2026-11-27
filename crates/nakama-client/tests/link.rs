@@ -2,23 +2,21 @@
 
 mod common;
 
-use common::{assert_rejected, assert_rejected_with, client, device_session, unique};
-use nakama_client::{Error, GameCenterCredentials, GrpcCode};
+use common::{assert_api_error, assert_credential_rejected, client, device_session, unique};
+use nakama_client::pbjson_types::Struct;
+use nakama_client::{FacebookImport, GameCenterCredentials, GrpcCode};
 
-/// Unlike authenticate (500 DataLoss), Nakama 3.42's link answers an invalid
-/// Facebook Instant Game signature with 401 Unauthenticated.
-fn assert_unauthenticated(result: Result<(), Error>) {
-    assert!(
-        matches!(
-            result,
-            Err(Error::Api {
-                status: 401,
-                code: GrpcCode::Unauthenticated,
-                ..
-            })
-        ),
-        "got {result:?}"
-    );
+/// Game Center credentials the server rejects without fetching anything.
+fn invalid_game_center() -> GameCenterCredentials {
+    GameCenterCredentials {
+        player_id: "invalid-player".to_owned(),
+        bundle_id: "com.example.invalid".to_owned(),
+        timestamp_seconds: 1_700_000_000,
+        salt: "invalid-salt".to_owned(),
+        signature: "invalid-signature".to_owned(),
+        // Not an Apple host, so the server rejects it without fetching.
+        public_key_url: "https://example.invalid/key.cer".to_owned(),
+    }
 }
 
 #[tokio::test]
@@ -83,7 +81,7 @@ async fn unlink_last_identity_is_rejected() {
 
     let result = client.unlink_device(&session, &id).await;
 
-    assert!(matches!(result, Err(Error::Api { .. })), "got {result:?}");
+    assert_api_error(result, 403, GrpcCode::PermissionDenied);
 }
 
 #[tokio::test]
@@ -91,7 +89,22 @@ async fn unlink_last_identity_is_rejected() {
 async fn link_apple_rejects_invalid_token() {
     let client = client();
     let session = device_session(&client).await;
-    assert_rejected(client.link_apple(&session, "invalid-apple-token").await);
+    let result = client
+        .link_apple(&session, "invalid-apple-token", false)
+        .await;
+    // The test server has no Apple bundle id configured.
+    assert_api_error(result, 400, GrpcCode::FailedPrecondition);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn unlink_apple_rejects_invalid_token() {
+    let client = client();
+    let session = device_session(&client).await;
+    let mut refreshed = client.session_refreshed();
+    let result = client.unlink_apple(&session, "invalid-apple-token").await;
+    let message = "Could not authenticate Apple profile.";
+    assert_credential_rejected(result, message, &mut refreshed);
 }
 
 #[tokio::test]
@@ -99,7 +112,23 @@ async fn link_apple_rejects_invalid_token() {
 async fn link_google_rejects_invalid_token() {
     let client = client();
     let session = device_session(&client).await;
-    assert_rejected(client.link_google(&session, "invalid-google-token").await);
+    let mut refreshed = client.session_refreshed();
+    let result = client
+        .link_google(&session, "invalid-google-token", false)
+        .await;
+    let message = "Could not authenticate Google profile.";
+    assert_credential_rejected(result, message, &mut refreshed);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn unlink_google_rejects_invalid_token() {
+    let client = client();
+    let session = device_session(&client).await;
+    let mut refreshed = client.session_refreshed();
+    let result = client.unlink_google(&session, "invalid-google-token").await;
+    let message = "Could not authenticate Google profile.";
+    assert_credential_rejected(result, message, &mut refreshed);
 }
 
 #[tokio::test]
@@ -107,21 +136,57 @@ async fn link_google_rejects_invalid_token() {
 async fn link_facebook_rejects_invalid_token() {
     let client = client();
     let session = device_session(&client).await;
+    let mut refreshed = client.session_refreshed();
     let result = client
-        .link_facebook(&session, "invalid-facebook-token", true)
+        .link_facebook(
+            &session,
+            "invalid-facebook-token",
+            FacebookImport::default(),
+        )
         .await;
-    assert_rejected(result);
+    let message = "Could not authenticate Facebook profile.";
+    assert_credential_rejected(result, message, &mut refreshed);
 }
 
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn unlink_facebook_rejects_invalid_token() {
+    let client = client();
+    let session = device_session(&client).await;
+    let mut refreshed = client.session_refreshed();
+    let result = client
+        .unlink_facebook(&session, "invalid-facebook-token")
+        .await;
+    let message = "Could not authenticate Facebook profile.";
+    assert_credential_rejected(result, message, &mut refreshed);
+}
+
+/// Unlike authenticate (500 DataLoss), Nakama 3.42's link answers an invalid
+/// Facebook Instant Game signature with 401 Unauthenticated.
 #[tokio::test]
 #[ignore = "needs Nakama server: cargo xtask itest"]
 async fn link_facebook_instant_game_rejects_invalid_token() {
     let client = client();
     let session = device_session(&client).await;
+    let mut refreshed = client.session_refreshed();
     let result = client
         .link_facebook_instant_game(&session, "invalid-signed-info")
         .await;
-    assert_unauthenticated(result);
+    let message = "Could not authenticate Facebook Instant Game profile.";
+    assert_credential_rejected(result, message, &mut refreshed);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn unlink_facebook_instant_game_rejects_invalid_token() {
+    let client = client();
+    let session = device_session(&client).await;
+    let mut refreshed = client.session_refreshed();
+    let result = client
+        .unlink_facebook_instant_game(&session, "invalid-signed-info")
+        .await;
+    let message = "Could not authenticate Facebook Instant Game profile.";
+    assert_credential_rejected(result, message, &mut refreshed);
 }
 
 #[tokio::test]
@@ -129,16 +194,25 @@ async fn link_facebook_instant_game_rejects_invalid_token() {
 async fn link_game_center_rejects_invalid_token() {
     let client = client();
     let session = device_session(&client).await;
-    let creds = GameCenterCredentials {
-        player_id: "invalid-player".to_owned(),
-        bundle_id: "com.example.invalid".to_owned(),
-        timestamp_seconds: 1_700_000_000,
-        salt: "invalid-salt".to_owned(),
-        signature: "invalid-signature".to_owned(),
-        // Not an Apple host, so the server rejects it without fetching.
-        public_key_url: "https://example.invalid/key.cer".to_owned(),
-    };
-    assert_rejected(client.link_game_center(&session, creds).await);
+    let mut refreshed = client.session_refreshed();
+    let result = client
+        .link_game_center(&session, invalid_game_center())
+        .await;
+    let message = "Could not authenticate GameCenter profile.";
+    assert_credential_rejected(result, message, &mut refreshed);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn unlink_game_center_rejects_invalid_token() {
+    let client = client();
+    let session = device_session(&client).await;
+    let mut refreshed = client.session_refreshed();
+    let result = client
+        .unlink_game_center(&session, invalid_game_center())
+        .await;
+    let message = "Could not authenticate GameCenter profile.";
+    assert_credential_rejected(result, message, &mut refreshed);
 }
 
 #[tokio::test]
@@ -149,7 +223,20 @@ async fn link_steam_rejects_invalid_token() {
     let result = client
         .link_steam(&session, "invalid-steam-token", false)
         .await;
-    assert_rejected(result);
+    // The test server has no Steam publisher key configured. A wrongly shaped
+    // body would get 400 InvalidArgument "Steam access token is required.".
+    assert_api_error(result, 400, GrpcCode::FailedPrecondition);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn unlink_steam_rejects_invalid_token() {
+    let client = client();
+    let session = device_session(&client).await;
+    let mut refreshed = client.session_refreshed();
+    let result = client.unlink_steam(&session, "invalid-steam-token").await;
+    let message = "Could not authenticate Steam profile.";
+    assert_credential_rejected(result, message, &mut refreshed);
 }
 
 #[tokio::test]
@@ -158,11 +245,20 @@ async fn link_rejects_unconfigured_provider() {
     let client = client();
     let session = device_session(&client).await;
     let result = client
-        .link(
-            &session,
-            "unconfigured-provider",
-            nakama_client::pbjson_types::Struct::default(),
-        )
+        .link(&session, "unconfigured-provider", Struct::default())
         .await;
-    assert_rejected_with(result, 400..500);
+    assert_api_error(result, 404, GrpcCode::NotFound);
+}
+
+/// Nakama 3.42 answers an unknown provider on unlink as it does a last
+/// identity: 403 PermissionDenied.
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn unlink_rejects_unconfigured_provider() {
+    let client = client();
+    let session = device_session(&client).await;
+    let result = client
+        .unlink(&session, "unconfigured-provider", Struct::default())
+        .await;
+    assert_api_error(result, 403, GrpcCode::PermissionDenied);
 }

@@ -41,6 +41,46 @@ impl fmt::Debug for GameCenterCredentials {
     }
 }
 
+/// What the server imports from Facebook on [`Client::authenticate_facebook`]
+/// and [`Client::link_facebook`]. Both fields are always sent.
+#[derive(Debug, Clone, Copy)]
+pub struct FacebookImport {
+    /// Import the user's Facebook friends (the `sync` query parameter).
+    pub friends: bool,
+    /// Import the email from Facebook, if it has one and the account has no
+    /// email yet (the `import_email` query parameter).
+    pub email: bool,
+}
+
+impl Default for FacebookImport {
+    /// `friends: false` and `email: true`: nakama-cpp `authenticateFacebook`
+    /// defaults `importFriends` to `false`, and Nakama imports the email when
+    /// `import_email` is absent.
+    ///
+    /// Both are always sent, so [`Client::link_facebook`] sends `sync=false`
+    /// explicitly. Without `sync`, Nakama would import friends on link (but
+    /// not on authenticate).
+    fn default() -> Self {
+        FacebookImport {
+            friends: false,
+            email: true,
+        }
+    }
+}
+
+impl FacebookImport {
+    /// The `sync` and `import_email` query parameters.
+    pub(super) fn into_query(self) -> [(&'static str, String); 2] {
+        [("sync", self.friends.to_string()), import_email(self.email)]
+    }
+}
+
+/// The `import_email` query parameter. Nakama imports the provider's email
+/// when it is absent, so the client always sends it.
+pub(super) fn import_email(import: bool) -> (&'static str, String) {
+    ("import_email", import.to_string())
+}
+
 impl GameCenterCredentials {
     /// The request body for authenticate/link/unlink.
     pub(super) fn into_account(self, vars: HashMap<String, String>) -> api::AccountGameCenter {
@@ -57,15 +97,20 @@ impl GameCenterCredentials {
 }
 
 impl Client {
-    /// Authenticates with an Apple ID token.
+    /// Authenticates with an Apple ID token. With `import_email`, the server
+    /// stores the email from the token, if it has one and the account has no
+    /// email yet.
     ///
-    /// nakama-cpp: `authenticateApple`.
+    /// nakama-cpp: `authenticateApple`, which has no `import_email` and so
+    /// always imports the email.
     pub fn authenticate_apple(
         &self,
         token: &str,
+        import_email: bool,
         opts: AuthOptions,
     ) -> impl Future<Output = Result<Session, Error>> + Send + use<> {
-        let (query, vars) = opts.into_parts();
+        let (mut query, vars) = opts.into_parts();
+        query.push(self::import_email(import_email));
         let body = api::AccountApple {
             token: token.to_owned(),
             vars,
@@ -73,15 +118,20 @@ impl Client {
         self.send_authenticate(&routes::AUTHENTICATE_APPLE, query, body)
     }
 
-    /// Authenticates with a Google OAuth token.
+    /// Authenticates with a Google OAuth token. With `import_email`, the
+    /// server stores the email from Google, if it has one and the account has
+    /// no email yet.
     ///
-    /// nakama-cpp: `authenticateGoogle`.
+    /// nakama-cpp: `authenticateGoogle`, which has no `import_email` and so
+    /// always imports the email.
     pub fn authenticate_google(
         &self,
         token: &str,
+        import_email: bool,
         opts: AuthOptions,
     ) -> impl Future<Output = Result<Session, Error>> + Send + use<> {
-        let (query, vars) = opts.into_parts();
+        let (mut query, vars) = opts.into_parts();
+        query.push(self::import_email(import_email));
         let body = api::AccountGoogle {
             token: token.to_owned(),
             vars,
@@ -89,22 +139,23 @@ impl Client {
         self.send_authenticate(&routes::AUTHENTICATE_GOOGLE, query, body)
     }
 
-    /// Authenticates with a Facebook OAuth token. With `import_friends`, the
-    /// server imports the user's Facebook friends (`sync=true`).
+    /// Authenticates with a Facebook OAuth token. `import` chooses whether
+    /// the server imports the user's Facebook friends and email.
     ///
-    /// nakama-cpp: `authenticateFacebook`.
+    /// nakama-cpp: `authenticateFacebook`, which has `importFriends` but no
+    /// `import_email`, and so always imports the email.
     pub fn authenticate_facebook(
         &self,
         token: &str,
-        import_friends: bool,
+        import: FacebookImport,
         opts: AuthOptions,
     ) -> impl Future<Output = Result<Session, Error>> + Send + use<> {
-        let (query, vars) = opts.into_parts();
+        let (mut query, vars) = opts.into_parts();
+        query.extend(import.into_query());
         let body = api::AccountFacebook {
             token: token.to_owned(),
             vars,
         };
-        let query = with_sync(query, import_friends);
         self.send_authenticate(&routes::AUTHENTICATE_FACEBOOK, query, body)
     }
 
@@ -207,15 +258,16 @@ mod tests {
         }
     }
 
-    /// Asserts the Basic-auth POST to `path`, with `sync` if the endpoint takes it.
+    /// Asserts the Basic-auth POST to `path`, with the endpoint's own query
+    /// pairs `extra` after `create` and `username`.
     fn assert_auth_request(
         request: &HttpRequest,
         path: &str,
-        sync: Option<&str>,
+        extra: &[(&str, &str)],
         body: serde_json::Value,
     ) {
         let mut query = vec![("create", "true"), ("username", "bob")];
-        query.extend(sync.map(|sync| ("sync", sync)));
+        query.extend_from_slice(extra);
         assert_request(request, path, &query, "Basic ZGVmYXVsdGtleTo=", body);
     }
 
@@ -227,7 +279,7 @@ mod tests {
     async fn authenticate_apple_builds_request() {
         let fake = fake();
         let session = client(&fake)
-            .authenticate_apple("fake-apple-token", vars_opts())
+            .authenticate_apple("fake-apple-token", false, vars_opts())
             .await
             .unwrap();
         assert_eq!(session.user_id(), "user-1");
@@ -235,7 +287,7 @@ mod tests {
         assert_auth_request(
             &fake.requests()[0],
             "/v2/account/authenticate/apple",
-            None,
+            &[("import_email", "false")],
             body,
         );
     }
@@ -244,14 +296,14 @@ mod tests {
     async fn authenticate_google_builds_request() {
         let fake = fake();
         client(&fake)
-            .authenticate_google("fake-google-token", vars_opts())
+            .authenticate_google("fake-google-token", true, vars_opts())
             .await
             .unwrap();
         let body = json!({"token": "fake-google-token", "vars": {"k": "v"}});
         assert_auth_request(
             &fake.requests()[0],
             "/v2/account/authenticate/google",
-            None,
+            &[("import_email", "true")],
             body,
         );
     }
@@ -259,13 +311,28 @@ mod tests {
     #[tokio::test]
     async fn authenticate_facebook_builds_request() {
         let fake = fake();
+        let import = FacebookImport {
+            friends: true,
+            email: false,
+        };
         client(&fake)
-            .authenticate_facebook("fake-facebook-token", true, vars_opts())
+            .authenticate_facebook("fake-facebook-token", import, vars_opts())
             .await
             .unwrap();
         let body = json!({"token": "fake-facebook-token", "vars": {"k": "v"}});
         let path = "/v2/account/authenticate/facebook";
-        assert_auth_request(&fake.requests()[0], path, Some("true"), body);
+        let extra = [("sync", "true"), ("import_email", "false")];
+        assert_auth_request(&fake.requests()[0], path, &extra, body);
+    }
+
+    /// As nakama-cpp `importFriends = false` and Nakama's `import_email`
+    /// default. Both are sent, so a link never falls back to the server's
+    /// own `sync` default (import friends).
+    #[test]
+    fn facebook_import_default_skips_friends_and_imports_email() {
+        let query = FacebookImport::default().into_query();
+        let expected = [("sync", "false"), ("import_email", "true")];
+        assert_eq!(query, expected.map(|(k, v)| (k, v.to_owned())));
     }
 
     #[tokio::test]
@@ -277,7 +344,7 @@ mod tests {
             .unwrap();
         let body = json!({"signed_player_info": "fake-signed-info", "vars": {"k": "v"}});
         let path = "/v2/account/authenticate/facebookinstantgame";
-        assert_auth_request(&fake.requests()[0], path, None, body);
+        assert_auth_request(&fake.requests()[0], path, &[], body);
     }
 
     #[tokio::test]
@@ -302,7 +369,7 @@ mod tests {
             "public_key_url": "https://example.invalid/key.cer", "vars": {"k": "v"},
         });
         let path = "/v2/account/authenticate/gamecenter";
-        assert_auth_request(&fake.requests()[0], path, None, body);
+        assert_auth_request(&fake.requests()[0], path, &[], body);
     }
 
     #[tokio::test]
@@ -314,7 +381,7 @@ mod tests {
             .unwrap();
         let body = json!({"token": "fake-steam-token", "vars": {"k": "v"}});
         let path = "/v2/account/authenticate/steam";
-        assert_auth_request(&fake.requests()[0], path, Some("false"), body);
+        assert_auth_request(&fake.requests()[0], path, &[("sync", "false")], body);
     }
 
     #[tokio::test]
@@ -336,7 +403,7 @@ mod tests {
         let body = json!({
             "provider": "my_provider", "payload": {"ticket": "fake"}, "vars": {"k": "v"},
         });
-        assert_auth_request(&fake.requests()[0], "/v2/account/authenticate", None, body);
+        assert_auth_request(&fake.requests()[0], "/v2/account/authenticate", &[], body);
     }
 
     #[test]

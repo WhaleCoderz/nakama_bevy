@@ -7,8 +7,8 @@
 use bevy::app::ScheduleRunnerPlugin;
 use bevy::log::LogPlugin;
 use bevy::prelude::*;
+use bevy_nakama::nakama_client::api::Account;
 use bevy_nakama::prelude::*;
-use nakama_client::api::Account;
 use std::time::Duration;
 
 const DEFAULT_DEVICE_ID: &str = "bevy-nakama-example-device";

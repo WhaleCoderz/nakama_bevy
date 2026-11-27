@@ -73,16 +73,16 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | RpcFunc | REST | rpc |  |  | todo |
 | SessionLogout | REST | sessionLogout | `Client::session_logout` | `tests/account.rs::logout_invalidates_refresh` | done |
 | SessionRefresh | REST | authenticateRefresh | `Client::session_refresh` | `tests/account.rs::refresh_returns_new_token` | done |
-| Unlink | REST | — | `Client::unlink` | `src/client/link/tests.rs::unlink_builds_request` | done |
-| UnlinkApple | REST | unlinkApple | `Client::unlink_apple` | `src/client/link/tests.rs::unlink_apple_builds_request` | done |
+| Unlink | REST | — | `Client::unlink` | `tests/link.rs::unlink_rejects_unconfigured_provider` | done |
+| UnlinkApple | REST | unlinkApple | `Client::unlink_apple` | `tests/link.rs::unlink_apple_rejects_invalid_token` | done |
 | UnlinkCustom | REST | unlinkCustom | `Client::unlink_custom` | `tests/link.rs::link_and_unlink_custom_roundtrip` | done |
-| UnlinkDevice | REST | unlinkDevice | `Client::unlink_device` | `tests/link.rs::unlink_last_identity_is_rejected` | done |
+| UnlinkDevice | REST | unlinkDevice | `Client::unlink_device` | `tests/link.rs::link_second_device_then_unlink` | done |
 | UnlinkEmail | REST | unlinkEmail | `Client::unlink_email` | `tests/link.rs::link_and_unlink_email_roundtrip` | done |
-| UnlinkFacebook | REST | unlinkFacebook | `Client::unlink_facebook` | `src/client/link/tests.rs::unlink_facebook_builds_request` | done |
-| UnlinkFacebookInstantGame | REST | — | `Client::unlink_facebook_instant_game` | `src/client/link/tests.rs::unlink_facebook_instant_game_builds_request` | done |
-| UnlinkGameCenter | REST | unlinkGameCenter | `Client::unlink_game_center` | `src/client/link/tests.rs::unlink_game_center_builds_request` | done |
-| UnlinkGoogle | REST | unlinkGoogle | `Client::unlink_google` | `src/client/link/tests.rs::unlink_google_builds_request` | done |
-| UnlinkSteam | REST | unlinkSteam | `Client::unlink_steam` | `src/client/link/tests.rs::unlink_steam_builds_request` | done |
+| UnlinkFacebook | REST | unlinkFacebook | `Client::unlink_facebook` | `tests/link.rs::unlink_facebook_rejects_invalid_token` | done |
+| UnlinkFacebookInstantGame | REST | — | `Client::unlink_facebook_instant_game` | `tests/link.rs::unlink_facebook_instant_game_rejects_invalid_token` | done |
+| UnlinkGameCenter | REST | unlinkGameCenter | `Client::unlink_game_center` | `tests/link.rs::unlink_game_center_rejects_invalid_token` | done |
+| UnlinkGoogle | REST | unlinkGoogle | `Client::unlink_google` | `tests/link.rs::unlink_google_rejects_invalid_token` | done |
+| UnlinkSteam | REST | unlinkSteam | `Client::unlink_steam` | `tests/link.rs::unlink_steam_rejects_invalid_token` | done |
 | UpdateAccount | REST | updateAccount | `Client::update_account` | `tests/account.rs::update_account_changes_display_name` | done |
 | UpdateGroup | REST | updateGroup |  |  | todo |
 | ValidatePurchase | REST | — |  |  | todo |

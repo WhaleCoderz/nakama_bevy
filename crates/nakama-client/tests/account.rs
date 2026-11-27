@@ -3,8 +3,8 @@
 
 mod common;
 
-use common::{client, device_session, unique};
-use nakama_client::{AuthOptions, Error, api};
+use common::{assert_api_error, assert_api_error_message, client, device_session, unique};
+use nakama_client::{AuthOptions, GrpcCode, api};
 use std::collections::HashMap;
 
 #[tokio::test]
@@ -47,12 +47,10 @@ async fn logout_invalidates_refresh() {
     let session = device_session(&client).await;
 
     client.session_logout(&session).await.unwrap();
-    let err = client
-        .session_refresh(&session, HashMap::new())
-        .await
-        .unwrap_err();
+    let result = client.session_refresh(&session, HashMap::new()).await;
 
-    assert!(matches!(err, Error::Api { .. }), "got {err:?}");
+    let message = "Refresh token invalid or expired.";
+    assert_api_error_message(result, 401, GrpcCode::Unauthenticated, message);
 }
 
 #[tokio::test]
@@ -109,6 +107,5 @@ async fn delete_account_then_get_account_fails() {
     client.delete_account(&session).await.unwrap();
     let result = client.get_account(&session).await;
 
-    eprintln!("after delete: {result:?}");
-    assert!(matches!(result, Err(Error::Api { .. })), "got {result:?}");
+    assert_api_error(result, 404, GrpcCode::NotFound);
 }

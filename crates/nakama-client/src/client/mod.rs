@@ -8,7 +8,7 @@ mod refresh;
 mod request;
 
 pub use auth::AuthOptions;
-pub use auth_social::GameCenterCredentials;
+pub use auth_social::{FacebookImport, GameCenterCredentials};
 
 use crate::runtime::Runtime;
 use crate::transport::{HttpTransport, ReqwestTransport};
@@ -103,14 +103,54 @@ pub(crate) mod fixtures {
     //! Helpers shared by the client's unit tests.
 
     use super::Client;
-    use crate::ClientConfig;
+    use crate::session::now_unix;
     use crate::testing::{FakeHttpTransport, fake_jwt, json_response};
     use crate::transport::{HttpMethod, HttpRequest, HttpResponse};
+    use crate::{ClientConfig, Session};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use url::Url;
 
     /// Unix time far enough ahead that test tokens never expire.
     pub(crate) const FAR_FUTURE: i64 = 4_000_000_000;
+
+    /// Path of the session refresh route.
+    pub(crate) const REFRESH_PATH: &str = "/v2/account/session/refresh";
+
+    /// Lifetime of the tokens in [`refresh_response`], in seconds.
+    const FRESH_LIFETIME: i64 = 3600;
+
+    /// A session whose token expires in `exp_in` seconds and refresh token in
+    /// `refresh_exp_in` seconds (both relative to the real clock).
+    pub(crate) fn session_expiring_in(exp_in: i64, refresh_exp_in: i64) -> Session {
+        let token = fake_jwt("user-1", "bob", now_unix() + exp_in, &[]);
+        let refresh = fake_jwt("user-1", "bob", now_unix() + refresh_exp_in, &[]);
+        Session::restore(&token, &refresh).unwrap()
+    }
+
+    /// A refresh response whose tokens differ on every call, as the clock
+    /// barely moves between refreshes in a test.
+    pub(crate) fn refresh_response() -> serde_json::Value {
+        static NONCE: AtomicUsize = AtomicUsize::new(0);
+        let nonce = NONCE.fetch_add(1, Ordering::SeqCst).to_string();
+        let vars = [("nonce", nonce.as_str())];
+        let expires = now_unix() + FRESH_LIFETIME;
+        serde_json::json!({
+            "created": true,
+            "token": fake_jwt("user-1", "bob", expires, &vars),
+            "refresh_token": fake_jwt("user-1", "bob", expires + FRESH_LIFETIME, &vars),
+        })
+    }
+
+    /// The URL path of `request`, without the query.
+    pub(crate) fn path(request: &HttpRequest) -> String {
+        Url::parse(&request.url).unwrap().path().to_owned()
+    }
+
+    /// The URL paths of the requests `fake` received, in order.
+    pub(crate) fn paths(fake: &FakeHttpTransport) -> Vec<String> {
+        fake.requests().iter().map(path).collect()
+    }
 
     /// A client with the default config, backed by `fake`.
     pub(crate) fn client(fake: &Arc<FakeHttpTransport>) -> Client {
