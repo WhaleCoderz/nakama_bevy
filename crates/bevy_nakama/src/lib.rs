@@ -14,5 +14,5 @@ pub use task::{NakamaCommandsExt, NakamaTaskDone};
 /// Everything needed to use Nakama from a Bevy app.
 pub mod prelude {
     pub use crate::{Nakama, NakamaCommandsExt, NakamaPlugin, NakamaTaskDone, SessionRefreshed};
-    pub use nakama_client::{AuthOptions, ClientConfig, Error, Session};
+    pub use nakama_client::{AuthOptions, ClientConfig, Error, FacebookImport, Session};
 }

@@ -10,6 +10,8 @@ Repeat these steps for every endpoint or message. Pick the next `todo` row in `P
 Tools are named by role (`code-navigation`, `upstream-sources`, `library-docs`, `test-runner`). The roles, their preferred tools and the fallback for each are in `.claude/skills/nakama-orchestrator/references/tools.md`.
 
 1. **Find the contract.** Look up the route const in `crates/nakama-client/src/generated/routes.rs` and the request and response messages in `proto/api/api.proto` (or `proto/rtapi/realtime.proto`). Parameters follow every proto field, even ones nakama-cpp omits.
+   - Check the rpc's HTTP `body:` binding in upstream nakama v3.42.0 `apigrpc/apigrpc.proto` (`upstream-sources` role). With `body: "*"` every field goes in the JSON body. With `body: "account"` only that field is the body, and every other request field (`create`, `username`, `sync`, `import_email`, ...) goes in the query string.
+   - The vendored `proto/apigrpc.swagger.json` can lag upstream `apigrpc.proto`. For example, it has no `import_email` and shows old body types for LinkApple and LinkGoogle. Take the field list from the proto, not from the swagger.
 2. **Find the reference.** Read the nakama-cpp interface doc comment, implementation and test (the `nakama-cpp` column names the method), using the `upstream-sources` role. If nakama-cpp lacks it (`—`), use nakama-dotnet or nakama-js and the proto/swagger.
 3. **Write the tests first.**
    - Unit test with the fake transport (`src/testing.rs`): assert route, method, query, body and auth header.

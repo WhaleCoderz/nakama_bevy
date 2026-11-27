@@ -1,6 +1,6 @@
 use crate::Session;
-use crate::client::GameCenterCredentials;
 use crate::client::fixtures::{FAR_FUTURE, assert_request, client};
+use crate::client::{FacebookImport, GameCenterCredentials};
 use crate::testing::{FakeHttpTransport, fake_jwt, json_response};
 use serde_json::json;
 use std::sync::Arc;
@@ -144,12 +144,15 @@ async fn unlink_email_builds_request() {
 #[tokio::test]
 async fn link_apple_builds_request() {
     let (fake, s) = (fake(), session());
-    client(&fake).link_apple(&s, "fake-token").await.unwrap();
+    client(&fake)
+        .link_apple(&s, "fake-token", true)
+        .await
+        .unwrap();
     check(
         &fake,
         &s,
         "/v2/account/link/apple",
-        &[],
+        &[("import_email", "true")],
         json!({"token": "fake-token"}),
     );
 }
@@ -170,12 +173,15 @@ async fn unlink_apple_builds_request() {
 #[tokio::test]
 async fn link_google_builds_request() {
     let (fake, s) = (fake(), session());
-    client(&fake).link_google(&s, "fake-token").await.unwrap();
+    client(&fake)
+        .link_google(&s, "fake-token", false)
+        .await
+        .unwrap();
     check(
         &fake,
         &s,
         "/v2/account/link/google",
-        &[],
+        &[("import_email", "false")],
         json!({"token": "fake-token"}),
     );
 }
@@ -196,8 +202,12 @@ async fn unlink_google_builds_request() {
 #[tokio::test]
 async fn link_facebook_builds_request() {
     let (fake, s) = (fake(), session());
+    let import = FacebookImport {
+        friends: false,
+        email: true,
+    };
     client(&fake)
-        .link_facebook(&s, "fake-token", true)
+        .link_facebook(&s, "fake-token", import)
         .await
         .unwrap();
     let path = "/v2/account/link/facebook";
@@ -205,7 +215,7 @@ async fn link_facebook_builds_request() {
         &fake,
         &s,
         path,
-        &[("sync", "true")],
+        &[("sync", "false"), ("import_email", "true")],
         json!({"token": "fake-token"}),
     );
 }
