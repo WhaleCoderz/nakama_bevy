@@ -34,6 +34,10 @@ fn prelude_and_reexport_cover_common_client_types() {
     };
     let _ = (NakamaSystems, SocketConnected, SocketDisconnected(info));
     assert_eq!(config.protocol, Protocol::Protobuf);
+    assert_eq!(
+        RealtimeErrorCode::from_i32(4),
+        RealtimeErrorCode::MatchNotFound
+    );
     let _ = std::any::type_name::<(
         NakamaSocket,
         SocketError,

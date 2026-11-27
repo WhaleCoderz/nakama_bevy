@@ -31,6 +31,6 @@ pub mod prelude {
     };
     pub use nakama_client::{
         AuthOptions, ClientConfig, DisconnectInfo, Error, FacebookImport, GameCenterCredentials,
-        GrpcCode, Protocol, Session, SocketConfig,
+        GrpcCode, Protocol, RealtimeErrorCode, Session, SocketConfig,
     };
 }
