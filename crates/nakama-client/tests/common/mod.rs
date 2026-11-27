@@ -2,9 +2,13 @@
 
 #![allow(dead_code)] // each test binary uses a different subset
 
-use nakama_client::{AuthOptions, Client, ClientConfig, Error, GrpcCode, Session};
+use nakama_client::{
+    AuthOptions, Client, ClientConfig, Error, GrpcCode, Protocol, RealtimeEvent, Session, Socket,
+    SocketConfig,
+};
 use std::fmt::Debug;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::broadcast::{self, error::TryRecvError};
 
@@ -91,4 +95,39 @@ pub fn assert_credential_rejected(
         Err(TryRecvError::Empty),
         "the session was refreshed"
     );
+}
+
+/// A device session and a socket connected with it over `protocol`.
+pub async fn connected_socket(protocol: Protocol) -> (Client, Session, Socket) {
+    let client = client();
+    let session = device_session(&client).await;
+    let socket = client.create_socket(SocketConfig {
+        protocol,
+        ..SocketConfig::default()
+    });
+    socket
+        .connect(&session, false)
+        .await
+        .expect("socket connect failed");
+    (client, session, socket)
+}
+
+/// The first event `pick` maps to `Some`, within 30 seconds (the matchmaker
+/// runs every 15 seconds by default); other events are
+/// skipped.
+pub async fn next_event<T>(
+    events: &mut broadcast::Receiver<RealtimeEvent>,
+    mut pick: impl FnMut(RealtimeEvent) -> Option<T>,
+) -> T {
+    let wait = async {
+        loop {
+            let event = events.recv().await.expect("event channel closed");
+            if let Some(found) = pick(event) {
+                return found;
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(30), wait)
+        .await
+        .expect("timed out waiting for a realtime event")
 }

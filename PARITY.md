@@ -107,24 +107,24 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | channel_message_remove | Realtime | removeChatMessage |  |  | todo |
 | channel_presence_event | Realtime | onChannelPresence |  |  | todo |
 | error | Realtime | onError | `Error::Realtime`, `RealtimeEvent::Error` | `src/socket/tests.rs::realtime_error_reply_becomes_error_realtime` | done |
-| match | Realtime | joinMatch | `Socket::join_match`, `Socket::join_match_by_token` | `src/socket/matches_tests.rs::join_match_by_id_and_by_token_use_the_oneof` | done |
-| match_create | Realtime | createMatch | `Socket::create_match` | `src/socket/matches_tests.rs::create_match_sends_name_and_returns_match` | done |
-| match_data | Realtime | onMatchData | `RealtimeEvent::MatchData` | `src/socket/tests.rs::push_without_cid_is_broadcast` | done |
-| match_data_send | Realtime | sendMatchData | `Socket::send_match_data` | `src/socket/matches_tests.rs::send_match_data_sends_every_field_without_cid` | done |
-| match_join | Realtime | joinMatch, joinMatchByToken | `Socket::join_match`, `Socket::join_match_by_token` | `src/socket/matches_tests.rs::join_match_by_id_and_by_token_use_the_oneof` | done |
-| match_leave | Realtime | leaveMatch | `Socket::leave_match` | `src/socket/matches_tests.rs::leave_match_resolves_on_ack` | done |
-| match_presence_event | Realtime | onMatchPresence | `RealtimeEvent::MatchPresence` | `src/socket/event.rs::from_push_maps_server_pushes_only` | done |
-| matchmaker_add | Realtime | addMatchmaker | `Socket::add_matchmaker` | `src/socket/matches_tests.rs::add_matchmaker_sends_every_field` | done |
-| matchmaker_matched | Realtime | onMatchmakerMatched | `RealtimeEvent::MatchmakerMatched` | `src/socket/event.rs::from_push_maps_server_pushes_only` | done |
+| match | Realtime | joinMatch | `Socket::join_match`, `Socket::join_match_by_token` | `tests/realtime_match.rs::two_players_exchange_match_data` | done |
+| match_create | Realtime | createMatch | `Socket::create_match` | `tests/realtime_match.rs::create_match` | done |
+| match_data | Realtime | onMatchData | `RealtimeEvent::MatchData` | `tests/realtime_match.rs::two_players_exchange_match_data` | done |
+| match_data_send | Realtime | sendMatchData | `Socket::send_match_data` | `tests/realtime_match.rs::two_players_exchange_match_data` | done |
+| match_join | Realtime | joinMatch, joinMatchByToken | `Socket::join_match`, `Socket::join_match_by_token` | `tests/realtime_match.rs::two_players_exchange_match_data` | done |
+| match_leave | Realtime | leaveMatch | `Socket::leave_match` | `tests/realtime_match.rs::two_players_exchange_match_data` | done |
+| match_presence_event | Realtime | onMatchPresence | `RealtimeEvent::MatchPresence` | `tests/realtime_match.rs::two_players_exchange_match_data` | done |
+| matchmaker_add | Realtime | addMatchmaker | `Socket::add_matchmaker` | `tests/realtime_match.rs::matchmaker_pairs_two_users_and_join_by_token` | done |
+| matchmaker_matched | Realtime | onMatchmakerMatched | `RealtimeEvent::MatchmakerMatched` | `tests/realtime_match.rs::matchmaker_pairs_two_users_and_join_by_token` | done |
 | matchmaker_remove | Realtime | removeMatchmaker | `Socket::remove_matchmaker` | `src/socket/matches_tests.rs::remove_matchmaker_resolves_on_ack` | done |
-| matchmaker_ticket | Realtime | addMatchmaker | `Socket::add_matchmaker` | `src/socket/matches_tests.rs::add_matchmaker_sends_every_field` | done |
-| notifications | Realtime | onNotifications | `RealtimeEvent::Notifications` | `src/socket/social_tests.rs::push_notifications_is_broadcast` | done |
-| rpc | Realtime | rpc | `Socket::rpc` | `src/socket/social_tests.rs::rpc_sends_id_payload_and_http_key` | done |
-| status | Realtime | followUsers | `Socket::follow_users` | `src/socket/social_tests.rs::follow_users_sends_ids_and_usernames` | done |
-| status_follow | Realtime | followUsers | `Socket::follow_users` | `src/socket/social_tests.rs::follow_users_sends_ids_and_usernames` | done |
-| status_presence_event | Realtime | onStatusPresence | `RealtimeEvent::StatusPresence` | `src/socket/event.rs::from_push_maps_server_pushes_only` | done |
-| status_unfollow | Realtime | unfollowUsers | `Socket::unfollow_users` | `src/socket/social_tests.rs::unfollow_users_resolves_on_ack` | done |
-| status_update | Realtime | updateStatus | `Socket::update_status` | `src/socket/social_tests.rs::update_status_some_sends_string_value` | done |
+| matchmaker_ticket | Realtime | addMatchmaker | `Socket::add_matchmaker` | `tests/realtime_match.rs::matchmaker_pairs_two_users_and_join_by_token` | done |
+| notifications | Realtime | onNotifications | `RealtimeEvent::Notifications` | `tests/realtime_social.rs::notification_push` | done |
+| rpc | Realtime | rpc | `Socket::rpc` | `tests/realtime_social.rs::rpc_echo` | done |
+| status | Realtime | followUsers | `Socket::follow_users` | `tests/realtime_social.rs::status_follow_update_unfollow` | done |
+| status_follow | Realtime | followUsers | `Socket::follow_users` | `tests/realtime_social.rs::status_follow_update_unfollow` | done |
+| status_presence_event | Realtime | onStatusPresence | `RealtimeEvent::StatusPresence` | `tests/realtime_social.rs::status_follow_update_unfollow` | done |
+| status_unfollow | Realtime | unfollowUsers | `Socket::unfollow_users` | `tests/realtime_social.rs::status_follow_update_unfollow` | done |
+| status_update | Realtime | updateStatus | `Socket::update_status` | `tests/realtime_social.rs::status_follow_update_unfollow` | done |
 | stream_data | Realtime | onStreamData |  |  | todo |
 | stream_presence_event | Realtime | onStreamPresence |  |  | todo |
 | ping | Realtime | setHeartbeatIntervalMs | `Socket::ping` | `src/socket/driver_tests.rs::idle_interval_sends_one_ping` | done |

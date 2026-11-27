@@ -57,6 +57,12 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		return fmt.Errorf("register rpc delete_tournament: %w", err)
 	}
 
+	// clientrpc.session_disconnect — Close the caller's own realtime session.
+	// Only an RPC sent through the realtime socket carries a session id.
+	if err := initializer.RegisterRpc("clientrpc.session_disconnect", rpcSessionDisconnect); err != nil {
+		return fmt.Errorf("register rpc session_disconnect: %w", err)
+	}
+
 	return nil
 }
 
@@ -200,6 +206,20 @@ func rpcDeleteTournament(ctx context.Context, logger runtime.Logger, db *sql.DB,
 
 	if err := nk.TournamentDelete(ctx, tournamentID); err != nil {
 		return "", runtime.NewError("failed to delete tournament: "+err.Error(), 13)
+	}
+
+	return "", nil
+}
+
+// rpcSessionDisconnect closes the realtime session that made the call.
+func rpcSessionDisconnect(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, payload string) (string, error) {
+	sessionID, ok := ctx.Value(runtime.RUNTIME_CTX_SESSION_ID).(string)
+	if !ok || sessionID == "" {
+		return "", runtime.NewError("no session id: call this over the realtime socket", 3) // INVALID_ARGUMENT
+	}
+
+	if err := nk.SessionDisconnect(ctx, sessionID); err != nil {
+		return "", runtime.NewError("failed to disconnect session: "+err.Error(), 13)
 	}
 
 	return "", nil

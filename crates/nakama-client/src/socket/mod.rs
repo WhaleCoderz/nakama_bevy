@@ -128,6 +128,11 @@ impl Socket {
     /// polled. A failure to build the default TLS configuration for `wss` is
     /// returned here.
     ///
+    /// The session token is only checked at connect. Against Nakama 3.42, a
+    /// socket stays open after the token expires: with a 10 s token expiry,
+    /// a socket still answered `ping` and RPCs 20 s after connecting. A
+    /// [`reconnect`](Self::reconnect) refreshes an expiring session first.
+    ///
     /// nakama-cpp: `connect`.
     pub fn connect(
         &self,
