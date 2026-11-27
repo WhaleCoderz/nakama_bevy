@@ -1,5 +1,6 @@
 //! HTTP transport abstraction.
 
+mod dial;
 mod reqwest;
 mod socket;
 mod websockets;

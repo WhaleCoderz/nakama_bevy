@@ -1,12 +1,12 @@
 //! [`SocketTransport`] backed by `tokio-websockets` with rustls.
 
+use super::dial;
 use super::{ConnectFuture, ConnectRequest, Frame, FrameSink, FrameStream, SocketTransport};
 use crate::{Error, GrpcCode};
 use futures_util::{SinkExt, StreamExt};
 use std::future::ready;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 use tokio_websockets::{ClientBuilder, CloseCode, Connector, Message};
 
@@ -55,9 +55,9 @@ fn invalid_url() -> Error {
     Error::Transport("invalid socket URL".into())
 }
 
-/// Opens the connection over the first of `addrs` that accepts a TCP
-/// connection, in order, as `TcpStream::connect` dials an address list:
-/// when none does, the error is the last address's. `host` names the server
+/// Opens the connection over the first of `addrs` to accept a TCP
+/// connection, raced as [`dial::connect`] does: when none does, the error
+/// is the one from the attempt that failed last. `host` names the server
 /// for TLS.
 async fn open_on(
     addrs: &[SocketAddr],
@@ -78,7 +78,7 @@ async fn open_on(
     let builder = ClientBuilder::new()
         .uri(&request.url)
         .map_err(|_| invalid_url())?;
-    let tcp = TcpStream::connect(addrs)
+    let tcp = dial::connect(addrs)
         .await
         .map_err(|error| map_error(error.into()))?;
     let stream = connector.wrap(host, tcp).await.map_err(map_error)?;

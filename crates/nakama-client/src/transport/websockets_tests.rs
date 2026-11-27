@@ -126,8 +126,64 @@ async fn refused_address_falls_through_to_the_next() {
     assert_echoes(conn.expect("connect must succeed")).await;
 }
 
-/// The error is what dialling the last address alone gives, as
-/// `TcpStream::connect` reports for an address list, and has no token.
+/// How long a probe connect may take before the accept queue counts as full.
+const FILL_PROBE: Duration = Duration::from_millis(300);
+
+/// A local address that drops every SYN, like a black-holed route: a
+/// listener that never accepts, with its accept queue full. With
+/// `tcp_abort_on_overflow` off (the default), Linux drops a SYN to a full
+/// queue instead of refusing it, so no network or route is involved. Keep
+/// the returned guard alive while the address is in use.
+async fn black_hole() -> (SocketAddr, (TcpListener, Vec<TcpStream>)) {
+    let socket = tokio::net::TcpSocket::new_v4().unwrap();
+    socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let listener = socket.listen(1).unwrap();
+    let addr = listener.local_addr().unwrap();
+    let mut queued = Vec::new();
+    for _ in 0..16 {
+        match tokio::time::timeout(FILL_PROBE, TcpStream::connect(addr)).await {
+            Ok(stream) => queued.push(stream.expect("the queue refused instead of dropping")),
+            Err(_) => return (addr, (listener, queued)),
+        }
+    }
+    panic!("the accept queue never filled");
+}
+
+/// Ruling R14: a first address that drops packets must not use up the
+/// connect timeout. The next address starts after the attempt delay.
+#[tokio::test]
+async fn black_holed_address_is_raced_after_the_attempt_delay() {
+    let (silent, _guard) = black_hole().await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let listening = listener.local_addr().unwrap();
+    spawn_echo_server(listener);
+    let url = format!("ws://127.0.0.1:{}/ws?token=SECRET", listening.port());
+    let request = request(url, Duration::from_secs(10));
+    let addrs = [silent, listening];
+    let started = tokio::time::Instant::now();
+    let conn = open_on(&addrs, "127.0.0.1", request);
+    let conn = tokio::time::timeout(Duration::from_secs(5), conn).await;
+    let elapsed = started.elapsed();
+    let conn = conn.expect("the black hole used up the timeout");
+    assert_echoes(conn.expect("connect must succeed")).await;
+    let delay = dial::CONNECTION_ATTEMPT_DELAY;
+    let about_the_delay = delay..delay + Duration::from_secs(1);
+    assert!(about_the_delay.contains(&elapsed), "{elapsed:?}");
+}
+
+/// With nothing but black holes, the connect timeout still ends the connect.
+#[tokio::test]
+async fn black_holes_only_hit_the_connect_timeout() {
+    let (silent, _guard) = black_hole().await;
+    let url = format!("ws://127.0.0.1:{}/ws?token=SECRET", silent.port());
+    let result = WebSocketsTransport
+        .connect(request(url, Duration::from_millis(300)))
+        .await;
+    assert_eq!(result.err(), Some(Error::Timeout));
+}
+
+/// The error is what dialling the last address alone gives, since its
+/// attempt fails last, and has no token.
 #[tokio::test]
 async fn every_address_refused_returns_the_last_error_without_the_token() {
     let first = closed_port().await;
