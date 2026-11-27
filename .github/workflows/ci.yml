@@ -95,7 +95,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: rustup target add aarch64-linux-android
       - run: cargo install --locked cargo-ndk
-      - run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo ndk -t arm64-v8a build -p nakama-client -p bevy_nakama
+      # Bevy 0.20 enables no Android activity backend by default: the game picks one.
+      # Build with the one Bevy's mobile example uses.
+      - run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo ndk -t arm64-v8a build -p nakama-client -p bevy_nakama --features bevy/android-game-activity
 
   mobile-ios:
     runs-on: macos-latest
