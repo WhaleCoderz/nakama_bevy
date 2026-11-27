@@ -45,6 +45,10 @@ pub fn run() -> Result<()> {
         .out_dir(&out)
         .register_descriptors(&fds.encode_to_vec())?
         .preserve_proto_field_names()
+        // A newer server may add fields or enum values; installed clients
+        // must keep decoding its responses, as Nakama's own gateway does.
+        .ignore_unknown_fields()
+        .ignore_unknown_enum_variants()
         .build(&[".nakama"])?;
 
     let swagger: serde_json::Value = serde_json::from_str(&fs::read_to_string(
