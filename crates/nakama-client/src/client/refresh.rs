@@ -10,6 +10,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use std::collections::HashMap;
 use std::future::Future;
+use std::sync::Arc;
 
 /// Refreshes `session` in place and broadcasts it on `session_refreshed`.
 ///
@@ -47,8 +48,8 @@ pub(crate) async fn bearer_call<B: Serialize, T: DeserializeOwned>(
     body: Option<&B>,
     session: &Session,
 ) -> Result<T, Error> {
-    with_bearer(inner, session, true, |token| async move {
-        call(inner, route, query, body, Some(&token)).await
+    with_bearer(inner, session, true, |data| async move {
+        call(inner, route, query, body, Some(&data.token)).await
     })
     .await
 }
@@ -61,8 +62,8 @@ pub(crate) async fn bearer_call_unit<B: Serialize>(
     body: Option<&B>,
     session: &Session,
 ) -> Result<(), Error> {
-    with_bearer(inner, session, true, |token| async move {
-        call_unit(inner, route, query, body, Some(&token)).await
+    with_bearer(inner, session, true, |data| async move {
+        call_unit(inner, route, query, body, Some(&data.token)).await
     })
     .await
 }
@@ -79,36 +80,37 @@ pub(crate) async fn credential_call_unit<B: Serialize>(
     body: Option<&B>,
     session: &Session,
 ) -> Result<(), Error> {
-    with_bearer(inner, session, false, |token| async move {
-        call_unit(inner, route, query, body, Some(&token)).await
+    with_bearer(inner, session, false, |data| async move {
+        call_unit(inner, route, query, body, Some(&data.token)).await
     })
     .await
 }
 
-/// Runs `send` with the session token: refresh first when expiring and,
-/// with `retry_on_401`, refresh and resend once after a 401. With
-/// `auto_refresh` off, `send` runs once.
-async fn with_bearer<T, F, Fut>(
+/// Runs `send` with a snapshot of the session, whose token goes in the
+/// `Authorization` header: refresh first when expiring and, with
+/// `retry_on_401`, refresh and resend once after a 401 with the new snapshot.
+/// With `auto_refresh` off, `send` runs once.
+pub(super) async fn with_bearer<T, F, Fut>(
     inner: &Inner,
     session: &Session,
     retry_on_401: bool,
     send: F,
 ) -> Result<T, Error>
 where
-    F: Fn(String) -> Fut,
+    F: Fn(Arc<SessionData>) -> Fut,
     Fut: Future<Output = Result<T, Error>>,
 {
     if !inner.config.auto_refresh {
-        return send(session.token()).await;
+        return send(session.data()).await;
     }
     let refreshed = ensure_fresh(inner, session).await?;
-    let sent = session.token();
-    match send(sent.clone()).await {
+    let sent = session.data();
+    match send(Arc::clone(&sent)).await {
         Err(Error::Api { status: 401, .. })
             if retry_on_401 && !refreshed && has_refresh_token(session) =>
         {
-            refresh_if_token_unchanged(inner, session, &sent).await?;
-            send(session.token()).await
+            refresh_if_token_unchanged(inner, session, &sent.token).await?;
+            send(session.data()).await
         }
         result => result,
     }

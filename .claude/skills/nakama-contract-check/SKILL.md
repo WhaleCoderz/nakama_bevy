@@ -80,7 +80,8 @@ boundary that applies.
 - **Consumer:** the refresh rules in `src/client/refresh.rs`.
 - **Check:**
   - bearer endpoints use `bearer_call*`, so they auto-refresh and retry once on 401;
-  - `session_logout` uses a plain call;
+  - `session_logout` also goes through `with_bearer` (refresh first when expiring, one retry
+    after a 401), and its body carries the same post-refresh tokens as its header;
   - methods that verify a third-party credential (social `link_*`/`unlink_*`, generic
     `link`/`unlink`) use `credential_call_unit`, so a credential 401 does not trigger a
     session refresh and resend, and their rustdoc says so.

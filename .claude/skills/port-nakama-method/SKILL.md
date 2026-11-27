@@ -24,7 +24,7 @@ Tools are named by role (`code-navigation`, `upstream-sources`, `library-docs`, 
    - Basic-auth endpoint: `src/client/auth.rs` (`authenticate_device`).
    - Signature: `-> impl Future<Output = Result<T, Error>> + Send + use<>`. Take `&self` and borrowed args, clone or own everything before the `self.run(move |inner| async move { ... })` call.
    - Why `use<>`: in edition 2024, return-position `impl Trait` captures every in-scope lifetime. `use<>` plus owned args makes the future `'static`, so it can be spawned and polled off the tokio runtime.
-   - `session_logout` deliberately does not auto-refresh: a refresh before logout is pointless.
+   - `session_logout` refreshes like every bearer call (spec §5.4), through `with_bearer`. Nakama rejects an expired bearer before its logout handler runs, so without the refresh a game could not log out after idling past the token's lifetime. It builds its body from the same post-refresh snapshot as its `Authorization` header.
    - Put each method in the file for its area (`auth.rs`, `link.rs`, `account.rs`, ...). Keep files under 800 lines.
 5. **Document.** Write rustdoc on the method and mention the nakama-cpp name.
 6. **Update `PARITY.md`.** Set the Rust cell (`` `Client::method` ``), the Test cell (`` `tests/file.rs::test_name` `` or the unit test path) and status `done`.
