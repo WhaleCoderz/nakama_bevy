@@ -1,6 +1,6 @@
 # Phase 3a: realtime socket, matches and matchmaker — design
 
-Status: draft for the maintainer's approval.
+Status: approved by the maintainer on 2026-11-27.
 Parent spec: `docs/superpowers/specs/2026-11-26-nakama-bevy-design.md` (§5.4, §5.5, §5.6, §5.8 item 3).
 Tracker: no issue. The maintainer keeps open items in `docs/follow-ups.md` for now.
 
