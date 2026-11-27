@@ -1,59 +1,20 @@
 //! Unit tests of [`Socket`] and its driver, against the fake socket transport.
 
+use super::test_support::{envelope, fixture, fixture_with, session};
 use super::url::socket_url;
 use super::*;
-use crate::client::fixtures::{
-    FAR_FUTURE, REFRESH_PATH, client, path, paths, refresh_response, session_expiring_in,
-};
-use crate::realtime::{self, Envelope, envelope::Message};
-use crate::testing::{FakeHttpTransport, FakeSocketTransport, json_response};
+use crate::client::fixtures::{FAR_FUTURE, REFRESH_PATH, paths, session_expiring_in};
+use crate::realtime::{self, envelope::Message};
+use crate::testing::FakeSocketTransport;
 use crate::transport::Frame;
 use crate::{Client, ClientConfig, Error, RealtimeErrorCode, Session, SessionData};
 use futures::FutureExt;
-use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 
 /// Upper bound on anything a test waits for, so a bug fails instead of hanging.
 const WAIT: Duration = Duration::from_secs(5);
-
-struct Fixture {
-    http: Arc<FakeHttpTransport>,
-    fake: Arc<FakeSocketTransport>,
-    /// Keeps the client's runtime, and so the driver, alive.
-    client: Client,
-    socket: Socket,
-    /// Subscribed before any connect, so it sees every event.
-    events: broadcast::Receiver<RealtimeEvent>,
-}
-
-fn fixture() -> Fixture {
-    fixture_with(SocketConfig::default())
-}
-
-fn fixture_with(config: SocketConfig) -> Fixture {
-    let http = FakeHttpTransport::new(|request| match path(request).as_str() {
-        REFRESH_PATH => json_response(200, refresh_response()),
-        _ => json_response(404, serde_json::json!({"code": 5, "message": "not found"})),
-    });
-    let fake = FakeSocketTransport::new(config.protocol);
-    let client = client(&http);
-    let socket = client.create_socket_with_transport(config, fake.clone());
-    let events = socket.events();
-    Fixture {
-        http,
-        fake,
-        client,
-        socket,
-        events,
-    }
-}
-
-/// A session that needs no refresh.
-fn session() -> Session {
-    session_expiring_in(3600, FAR_FUTURE)
-}
 
 fn url(session: &Session, create_status: bool) -> String {
     socket_url(
@@ -62,13 +23,6 @@ fn url(session: &Session, create_status: bool) -> String {
         create_status,
         Protocol::Protobuf,
     )
-}
-
-fn envelope(cid: &str, message: Message) -> Envelope {
-    Envelope {
-        cid: cid.into(),
-        message: Some(message),
-    }
 }
 
 fn match_create() -> Message {

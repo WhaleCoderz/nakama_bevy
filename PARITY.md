@@ -107,17 +107,17 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | channel_message_remove | Realtime | removeChatMessage |  |  | todo |
 | channel_presence_event | Realtime | onChannelPresence |  |  | todo |
 | error | Realtime | onError | `Error::Realtime`, `RealtimeEvent::Error` | `src/socket/tests.rs::realtime_error_reply_becomes_error_realtime` | done |
-| match | Realtime | joinMatch |  |  | todo |
-| match_create | Realtime | createMatch |  |  | todo |
-| match_data | Realtime | onMatchData |  |  | todo |
-| match_data_send | Realtime | sendMatchData |  |  | todo |
-| match_join | Realtime | joinMatch, joinMatchByToken |  |  | todo |
-| match_leave | Realtime | leaveMatch |  |  | todo |
-| match_presence_event | Realtime | onMatchPresence |  |  | todo |
-| matchmaker_add | Realtime | addMatchmaker |  |  | todo |
-| matchmaker_matched | Realtime | onMatchmakerMatched |  |  | todo |
-| matchmaker_remove | Realtime | removeMatchmaker |  |  | todo |
-| matchmaker_ticket | Realtime | addMatchmaker |  |  | todo |
+| match | Realtime | joinMatch | `Socket::join_match`, `Socket::join_match_by_token` | `src/socket/matches_tests.rs::join_match_by_id_and_by_token_use_the_oneof` | done |
+| match_create | Realtime | createMatch | `Socket::create_match` | `src/socket/matches_tests.rs::create_match_sends_name_and_returns_match` | done |
+| match_data | Realtime | onMatchData | `RealtimeEvent::MatchData` | `src/socket/tests.rs::push_without_cid_is_broadcast` | done |
+| match_data_send | Realtime | sendMatchData | `Socket::send_match_data` | `src/socket/matches_tests.rs::send_match_data_sends_every_field_without_cid` | done |
+| match_join | Realtime | joinMatch, joinMatchByToken | `Socket::join_match`, `Socket::join_match_by_token` | `src/socket/matches_tests.rs::join_match_by_id_and_by_token_use_the_oneof` | done |
+| match_leave | Realtime | leaveMatch | `Socket::leave_match` | `src/socket/matches_tests.rs::leave_match_resolves_on_ack` | done |
+| match_presence_event | Realtime | onMatchPresence | `RealtimeEvent::MatchPresenceEvent` | `src/socket/event.rs::from_push_maps_server_pushes_only` | done |
+| matchmaker_add | Realtime | addMatchmaker | `Socket::add_matchmaker` | `src/socket/matches_tests.rs::add_matchmaker_sends_every_field` | done |
+| matchmaker_matched | Realtime | onMatchmakerMatched | `RealtimeEvent::MatchmakerMatched` | `src/socket/event.rs::from_push_maps_server_pushes_only` | done |
+| matchmaker_remove | Realtime | removeMatchmaker | `Socket::remove_matchmaker` | `src/socket/matches_tests.rs::remove_matchmaker_resolves_on_ack` | done |
+| matchmaker_ticket | Realtime | addMatchmaker | `Socket::add_matchmaker` | `src/socket/matches_tests.rs::add_matchmaker_sends_every_field` | done |
 | notifications | Realtime | onNotifications |  |  | todo |
 | rpc | Realtime | rpc |  |  | todo |
 | status | Realtime | followUsers |  |  | todo |

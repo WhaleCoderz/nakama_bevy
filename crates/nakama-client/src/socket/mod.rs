@@ -6,6 +6,7 @@ mod config;
 pub(crate) mod driver;
 mod event;
 mod heartbeat;
+mod matches;
 mod url;
 
 pub use config::{
@@ -221,10 +222,6 @@ impl Socket {
     }
 
     /// Sends `message` with no `cid` and resolves once the frame is written.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "match data sending lands with a later task")
-    )]
     pub(crate) fn send_unacked(
         &self,
         message: envelope::Message,
@@ -395,5 +392,7 @@ impl Drop for Attempt {
     }
 }
 
+#[cfg(test)]
+mod test_support;
 #[cfg(test)]
 mod tests;
