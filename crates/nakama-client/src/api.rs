@@ -29,6 +29,27 @@ mod tests {
         assert_eq!(p.store, StoreProvider::GooglePlayStore as i32);
     }
 
+    /// A later server may add fields; installed clients must still decode.
+    #[test]
+    fn unknown_fields_are_ignored() {
+        let json = r#"{
+            "user": {"id": "u1", "field_added_later": {"nested": [1, 2]}},
+            "field_added_in_a_later_server": 1
+        }"#;
+        let account: Account = serde_json::from_str(json).unwrap();
+        assert_eq!(account.user.unwrap().id, "u1");
+    }
+
+    /// A later server may add enum values; they decode to the enum's default.
+    #[test]
+    fn unknown_enum_values_decode_to_default() {
+        let by_number: ValidatedPurchase = serde_json::from_str(r#"{"store":99}"#).unwrap();
+        let by_name: ValidatedPurchase =
+            serde_json::from_str(r#"{"store":"STORE_ADDED_LATER"}"#).unwrap();
+        assert_eq!(by_number.store, StoreProvider::default() as i32);
+        assert_eq!(by_name.store, StoreProvider::default() as i32);
+    }
+
     #[test]
     fn default_fields_are_omitted() {
         let v = serde_json::to_value(AccountDevice {
