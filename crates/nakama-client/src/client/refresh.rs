@@ -137,50 +137,16 @@ mod tests {
     use super::*;
     use crate::ClientConfig;
     use crate::client::Client;
-    use crate::client::fixtures::{header, json_body};
+    use crate::client::fixtures::{
+        REFRESH_PATH, header, json_body, path, paths, refresh_response, session_expiring_in,
+    };
     use crate::testing::{FakeHttpTransport, fake_jwt, json_response};
-    use crate::transport::HttpRequest;
     use serde_json::json;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
-    const REFRESH_PATH: &str = "/v2/account/session/refresh";
     const ACCOUNT_PATH: &str = "/v2/account";
-    const FRESH_LIFETIME: i64 = 3600;
-
-    fn now() -> i64 {
-        now_unix()
-    }
-
-    /// A session whose token expires in `exp_in` seconds and refresh token in
-    /// `refresh_exp_in` seconds (both relative to the real clock).
-    fn session_expiring_in(exp_in: i64, refresh_exp_in: i64) -> Session {
-        let token = fake_jwt("user-1", "bob", now() + exp_in, &[]);
-        let refresh = fake_jwt("user-1", "bob", now() + refresh_exp_in, &[]);
-        Session::restore(&token, &refresh).unwrap()
-    }
-
-    fn path(request: &HttpRequest) -> &str {
-        request.url.strip_prefix("http://127.0.0.1:7350").unwrap()
-    }
-
-    fn paths(fake: &FakeHttpTransport) -> Vec<String> {
-        fake.requests().iter().map(|r| path(r).to_owned()).collect()
-    }
-
-    /// A refresh response whose tokens differ on every call, as the fake
-    /// clock does not move between refreshes.
-    fn refresh_response() -> serde_json::Value {
-        static NONCE: AtomicUsize = AtomicUsize::new(0);
-        let nonce = NONCE.fetch_add(1, Ordering::SeqCst).to_string();
-        let vars = [("nonce", nonce.as_str())];
-        json!({
-            "created": true,
-            "token": fake_jwt("user-1", "bob", now() + FRESH_LIFETIME, &vars),
-            "refresh_token": fake_jwt("user-1", "bob", now() + 2 * FRESH_LIFETIME, &vars),
-        })
-    }
 
     /// Answers refreshes with a fresh session and account calls with `account`
     /// (called with the 1-based count of account calls so far).
@@ -431,7 +397,7 @@ mod tests {
     }
 
     fn session_without_refresh_token(exp_in: i64) -> Session {
-        let token = fake_jwt("user-1", "bob", now() + exp_in, &[]);
+        let token = fake_jwt("user-1", "bob", now_unix() + exp_in, &[]);
         Session::restore(&token, "").unwrap()
     }
 
