@@ -45,6 +45,7 @@ async fn exchange_match_data(protocol: Protocol) {
     assert_eq!(data.match_id, created.match_id);
     assert_eq!(data.op_code, 7);
     assert_eq!(data.data, [1, 2, 3]);
+    assert!(data.reliable, "sent as reliable");
     assert_eq!(data.presence.unwrap().user_id, session_b.user_id());
     b.leave_match(&created.match_id).await.unwrap();
     a.leave_match(&created.match_id).await.unwrap();
