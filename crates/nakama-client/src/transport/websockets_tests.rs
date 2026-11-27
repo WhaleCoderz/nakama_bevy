@@ -162,6 +162,10 @@ async fn black_hole() -> (SocketAddr, (TcpListener, Vec<TcpStream>)) {
 /// Ruling R14: a first address that drops packets must not use up the
 /// connect timeout. The next address starts after the attempt delay.
 #[tokio::test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "needs Linux accept-queue drop semantics"
+)]
 async fn black_holed_address_is_raced_after_the_attempt_delay() {
     let (silent, _guard) = black_hole().await;
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -184,6 +188,10 @@ async fn black_holed_address_is_raced_after_the_attempt_delay() {
 
 /// With nothing but black holes, the connect timeout still ends the connect.
 #[tokio::test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "needs Linux accept-queue drop semantics"
+)]
 async fn black_holes_only_hit_the_connect_timeout() {
     let (silent, _guard) = black_hole().await;
     let url = format!("ws://127.0.0.1:{}/ws?token=SECRET", silent.port());
