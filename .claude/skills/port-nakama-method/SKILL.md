@@ -16,7 +16,7 @@ Tools are named by role (`code-navigation`, `upstream-sources`, `library-docs`, 
 3. **Write the tests first.**
    - Unit test with the fake transport (`src/testing.rs`): assert route, method, query, body and auth header.
    - If the test server can exercise it, add an `#[ignore]` integration test in `crates/nakama-client/tests/`.
-   - Endpoints needing real credentials (social logins, purchase and subscription validation): never commit credentials or receipts. Against the server, assert that an invalid token or receipt gives `Error::Api` with a 4xx status.
+   - Endpoints needing real credentials (social logins, purchase and subscription validation): never commit credentials or receipts. Against the server, send an invalid token or receipt and pin the exact HTTP status and `GrpcCode` the live server returns (`common::assert_api_error`), not just "some 4xx": a broken auth header or body gets another answer. Where status and code are ambiguous, also pin the message (`common::assert_api_error_message`). Nakama answers a rejected credential, a rejected session and a wrong server key all with 401 Unauthenticated.
    - Run the tests and see them fail.
 4. **Implement** as a `Client` method, copying the template:
    - Bearer endpoint: `src/client/account.rs` (`get_account`), using `bearer_call`. It auto-refreshes the session and retries once on 401.

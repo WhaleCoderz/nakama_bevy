@@ -2,9 +2,9 @@
 
 mod common;
 
-use common::{assert_rejected, assert_rejected_with, client, unique};
+use common::{assert_api_error, assert_api_error_message, client, unique};
 use nakama_client::{
-    AuthOptions, Client, ClientConfig, Error, FacebookImport, GameCenterCredentials, GrpcCode,
+    AuthOptions, Client, ClientConfig, FacebookImport, GameCenterCredentials, GrpcCode,
 };
 
 #[tokio::test]
@@ -71,20 +71,8 @@ async fn create_false_unknown_device_is_not_found() {
         create: false,
         ..AuthOptions::default()
     };
-    let err = client()
-        .authenticate_device(&unique("device"), opts)
-        .await
-        .unwrap_err();
-    assert!(
-        matches!(
-            err,
-            Error::Api {
-                code: GrpcCode::NotFound,
-                ..
-            }
-        ),
-        "got {err:?}"
-    );
+    let result = client().authenticate_device(&unique("device"), opts).await;
+    assert_api_error(result, 404, GrpcCode::NotFound);
 }
 
 #[tokio::test]
@@ -94,19 +82,19 @@ async fn wrong_server_key_is_unauthenticated() {
         server_key: "not-the-server-key".to_owned(),
         ..client().config().clone()
     };
-    let err = Client::new(config)
+    let result = Client::new(config)
         .unwrap()
         .authenticate_device(&unique("device"), AuthOptions::default())
-        .await
-        .unwrap_err();
-    assert!(matches!(err, Error::Api { status: 401, .. }), "got {err:?}");
+        .await;
+    assert_api_error_message(result, 401, GrpcCode::Unauthenticated, "Server key invalid");
 }
 
 #[tokio::test]
 #[ignore = "needs Nakama server: cargo xtask itest"]
-async fn username_roundtrip_non_ascii() {
+async fn username_roundtrip_non_ascii_and_reserved() {
     let client = client();
-    let username = unique("joão");
+    // `&` and `+` mean something in a query string, so they must be encoded.
+    let username = unique("joão&a+b");
     let opts = AuthOptions {
         username: Some(username.clone()),
         ..AuthOptions::default()
@@ -127,7 +115,8 @@ async fn authenticate_apple_rejects_invalid_token() {
     let result = client()
         .authenticate_apple("invalid-apple-token", false, AuthOptions::default())
         .await;
-    assert_rejected(result);
+    // The test server has no Apple bundle id configured.
+    assert_api_error(result, 400, GrpcCode::FailedPrecondition);
 }
 
 #[tokio::test]
@@ -136,7 +125,8 @@ async fn authenticate_google_rejects_invalid_token() {
     let result = client()
         .authenticate_google("invalid-google-token", false, AuthOptions::default())
         .await;
-    assert_rejected(result);
+    let message = "Could not authenticate Google profile.";
+    assert_api_error_message(result, 401, GrpcCode::Unauthenticated, message);
 }
 
 #[tokio::test]
@@ -149,7 +139,8 @@ async fn authenticate_facebook_rejects_invalid_token() {
             AuthOptions::default(),
         )
         .await;
-    assert_rejected(result);
+    let message = "Could not authenticate Facebook profile.";
+    assert_api_error_message(result, 401, GrpcCode::Unauthenticated, message);
 }
 
 #[tokio::test]
@@ -160,7 +151,7 @@ async fn authenticate_facebook_instant_game_rejects_invalid_token() {
         .await;
     // Unlike the other providers, Nakama 3.42 answers an invalid signature with
     // 500 (DataLoss), not a 4xx.
-    assert_rejected_with(result, 500..501);
+    assert_api_error(result, 500, GrpcCode::DataLoss);
 }
 
 #[tokio::test]
@@ -178,7 +169,8 @@ async fn authenticate_game_center_rejects_invalid_token() {
     let result = client()
         .authenticate_game_center(creds, AuthOptions::default())
         .await;
-    assert_rejected(result);
+    let message = "Could not authenticate GameCenter profile.";
+    assert_api_error_message(result, 401, GrpcCode::Unauthenticated, message);
 }
 
 #[tokio::test]
@@ -187,7 +179,8 @@ async fn authenticate_steam_rejects_invalid_token() {
     let result = client()
         .authenticate_steam("invalid-steam-token", false, AuthOptions::default())
         .await;
-    assert_rejected(result);
+    // The test server has no Steam publisher key configured.
+    assert_api_error(result, 400, GrpcCode::FailedPrecondition);
 }
 
 #[tokio::test]
@@ -200,5 +193,5 @@ async fn authenticate_rejects_unconfigured_provider() {
             AuthOptions::default(),
         )
         .await;
-    assert_rejected(result);
+    assert_api_error(result, 404, GrpcCode::NotFound);
 }
