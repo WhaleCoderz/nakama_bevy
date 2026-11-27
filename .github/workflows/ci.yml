@@ -8,6 +8,9 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+permissions:
+  contents: read
+
 jobs:
   fmt:
     runs-on: ubuntu-latest
@@ -27,6 +30,8 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      # Also compiles the optional platform-verifier feature.
+      - run: cargo clippy -p nakama-client --all-features --all-targets -- -D warnings
 
   test:
     runs-on: ubuntu-latest
@@ -124,4 +129,6 @@ jobs:
           fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo xtask commits origin/${{ github.base_ref }}
+      - run: cargo xtask commits "origin/$BASE_REF"
+        env:
+          BASE_REF: ${{ github.base_ref }}
