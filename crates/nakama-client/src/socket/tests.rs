@@ -545,6 +545,68 @@ async fn send_unacked_writes_an_envelope_without_cid() {
     assert_eq!(f.fake.sent(), [envelope("", data)]);
 }
 
+fn match_data_send(op_code: i64) -> Message {
+    Message::MatchDataSend(realtime::MatchDataSend {
+        match_id: "m1".into(),
+        op_code,
+        ..Default::default()
+    })
+}
+
+/// Final review Important 1 (ruling R22): each method queues its frame when
+/// it is called, so the order the futures are polled in cannot reorder the
+/// frames. The futures are polled last to first.
+#[tokio::test]
+async fn frames_leave_in_call_order_not_poll_order() {
+    let f = fixture();
+    f.fake.on_send(|sent| match sent.message {
+        Some(Message::MatchCreate(_)) => vec![envelope(&sent.cid, match_reply("m1"))],
+        _ => vec![],
+    });
+    f.socket.connect(&session(), true).await.unwrap();
+    let first = f.socket.send_unacked(match_data_send(1));
+    let second = f.socket.request(match_create());
+    let third = f.socket.send_unacked(match_data_send(3));
+
+    assert_eq!(third.await, Ok(()));
+    assert_eq!(second.await, Ok(envelope("1", match_reply("m1"))));
+    assert_eq!(first.await, Ok(()));
+    let expected = [
+        envelope("", match_data_send(1)),
+        envelope("1", match_create()),
+        envelope("", match_data_send(3)),
+    ];
+    assert_eq!(f.fake.sent(), expected);
+}
+
+/// `send_match_data(a)` then `disconnect()`: the frame goes out before the
+/// close, even when the disconnect is awaited first.
+#[tokio::test]
+async fn send_then_disconnect_writes_the_frame_before_the_close() {
+    let f = fixture();
+    f.socket.connect(&session(), true).await.unwrap();
+    let sent = f.socket.send_match_data("m1", 1, b"a", &[], true);
+    let closed = f.socket.disconnect();
+
+    assert_eq!(closed.await, Ok(()));
+    assert_eq!(sent.await, Ok(()));
+    let data = Message::MatchDataSend(realtime::MatchDataSend {
+        match_id: "m1".into(),
+        op_code: 1,
+        data: b"a".to_vec(),
+        presences: vec![],
+        reliable: true,
+    });
+    assert_eq!(f.fake.sent(), [envelope("", data)]);
+    let frames = f.fake.sent_frames();
+    let close = Frame::Close {
+        code: 1000,
+        reason: String::new(),
+    };
+    assert_eq!(frames.len(), 2, "{frames:?}");
+    assert_eq!(frames[1], close);
+}
+
 #[test]
 fn socket_debug_shows_no_token() {
     let f = fixture();

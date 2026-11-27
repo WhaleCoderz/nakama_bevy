@@ -14,6 +14,10 @@ use tokio::sync::broadcast::{Receiver, error::TryRecvError};
 ///
 /// Connect and send through [`spawn_nakama_task`](crate::NakamaCommandsExt::spawn_nakama_task),
 /// for example `commands.spawn_nakama_task(socket.connect(&session, true))`.
+///
+/// Frames leave in the order the methods are called, not the order the
+/// futures are polled. Dropping a returned future does not cancel a send that
+/// was already queued.
 #[derive(Resource, Clone)]
 pub struct NakamaSocket(pub Socket);
 

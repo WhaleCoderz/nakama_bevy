@@ -25,11 +25,8 @@ use driver::{Command, DriverContext};
 use std::fmt;
 use std::future::Future;
 use std::sync::atomic::AtomicU64;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::{broadcast, mpsc, oneshot};
-
-/// Commands a connection queues before senders wait for the driver.
-const COMMAND_CAPACITY: usize = 64;
 
 /// A realtime connection to Nakama, made by
 /// [`Client::create_socket`](crate::Client::create_socket).
@@ -47,6 +44,10 @@ const COMMAND_CAPACITY: usize = 64;
 ///   with [`Error::Timeout`]. [`ping`](Self::ping) is the exception.
 /// - A request in flight when the connection ends fails with
 ///   [`Error::Disconnected`].
+///
+/// Frames leave in the order the methods are called, not the order the
+/// futures are polled. Dropping a returned future does not cancel a send that
+/// was already queued.
 ///
 /// Dropping the last clone closes the connection with 1000 (normal closure)
 /// and emits [`RealtimeEvent::Disconnected`].
@@ -89,7 +90,9 @@ enum Link {
     Connecting,
     /// A driver runs the connection for as long as this channel is open. The
     /// driver closes the channel before it reports the end of the connection.
-    Open(mpsc::Sender<Command>),
+    /// It is unbounded (ruling R22), so a method queues its command
+    /// synchronously, when it is called.
+    Open(mpsc::UnboundedSender<Command>),
 }
 
 impl Socket {
@@ -162,11 +165,10 @@ impl Socket {
     ///
     /// nakama-cpp: `disconnect`.
     pub fn disconnect(&self) -> impl Future<Output = Result<(), Error>> + Send + use<> {
-        let shared = Arc::downgrade(&self.shared);
+        let (done, closed) = oneshot::channel();
+        let queued = self.shared.submit(|| Command::Disconnect { done });
         async move {
-            let commands = connection(&shared)?;
-            let (done, closed) = oneshot::channel();
-            submit(commands, Command::Disconnect { done }).await?;
+            queued?;
             closed.await.map_err(|_| driver_stopped())
         }
     }
@@ -204,39 +206,35 @@ impl Socket {
         async move { pong.await.map(drop) }
     }
 
-    /// Sends `message` with a fresh `cid` and resolves with the envelope that
-    /// carries the same `cid`. A reply carrying `Error` is [`Error::Realtime`].
+    /// Queues `message` with a fresh `cid` now, and resolves with the envelope
+    /// that carries the same `cid`. A reply carrying `Error` is
+    /// [`Error::Realtime`].
     pub(crate) fn request(
         &self,
         message: envelope::Message,
     ) -> impl Future<Output = Result<Envelope, Error>> + Send + use<> {
-        let shared = Arc::downgrade(&self.shared);
+        let (reply, answer) = oneshot::channel();
+        let queued = self.shared.submit(|| Command::Request {
+            cid: self.shared.next_cid(),
+            message,
+            reply,
+        });
         async move {
-            let (commands, cid) = start_request(&shared)?;
-            let (reply, answer) = oneshot::channel();
-            submit(
-                commands,
-                Command::Request {
-                    cid,
-                    message,
-                    reply,
-                },
-            )
-            .await?;
+            queued?;
             answer.await.unwrap_or_else(|_| Err(driver_stopped()))
         }
     }
 
-    /// Sends `message` with no `cid` and resolves once the frame is written.
+    /// Queues `message` with no `cid` now, and resolves once the frame is
+    /// written.
     pub(crate) fn send_unacked(
         &self,
         message: envelope::Message,
     ) -> impl Future<Output = Result<(), Error>> + Send + use<> {
-        let shared = Arc::downgrade(&self.shared);
+        let (written, done) = oneshot::channel();
+        let queued = self.shared.submit(|| Command::Send { message, written });
         async move {
-            let commands = connection(&shared)?;
-            let (written, done) = oneshot::channel();
-            submit(commands, Command::Send { message, written }).await?;
+            queued?;
             done.await.unwrap_or_else(|_| Err(driver_stopped()))
         }
     }
@@ -271,38 +269,26 @@ impl Shared {
     }
 
     /// The open connection's command channel.
-    fn commands(&self) -> Result<mpsc::Sender<Command>, Error> {
+    fn commands(&self) -> Result<mpsc::UnboundedSender<Command>, Error> {
         match &self.state().link {
             Link::Open(commands) if !commands.is_closed() => Ok(commands.clone()),
             _ => Err(Error::NotConnected),
         }
     }
 
+    /// Queues the command `make` builds for the driver, at once. `make` runs
+    /// only on a connected socket, so a failed request takes no `cid`. A
+    /// closed channel means the connection has just ended. The returned
+    /// futures hold no handle to the socket, so they never keep the
+    /// connection of a dropped socket open.
+    fn submit(&self, make: impl FnOnce() -> Command) -> Result<(), Error> {
+        let commands = self.commands()?;
+        commands.send(make()).map_err(|_| Error::NotConnected)
+    }
+
     fn next_cid(&self) -> String {
         driver::next_cid(&self.next_cid)
     }
-}
-
-/// The command channel of a socket that may already be dropped. Futures that
-/// use a connection hold the socket weakly, so they never keep the connection
-/// of a dropped socket open.
-fn connection(shared: &Weak<Shared>) -> Result<mpsc::Sender<Command>, Error> {
-    shared.upgrade().ok_or(Error::NotConnected)?.commands()
-}
-
-/// Like [`connection`], with a fresh `cid` for a request.
-fn start_request(shared: &Weak<Shared>) -> Result<(mpsc::Sender<Command>, String), Error> {
-    let shared = shared.upgrade().ok_or(Error::NotConnected)?;
-    Ok((shared.commands()?, shared.next_cid()))
-}
-
-/// Queues `command` for the driver. A closed channel means the connection
-/// has just ended.
-async fn submit(commands: mpsc::Sender<Command>, command: Command) -> Result<(), Error> {
-    commands
-        .send(command)
-        .await
-        .map_err(|_| Error::NotConnected)
 }
 
 /// The driver dropped a command unanswered, which only happens when the
@@ -366,7 +352,7 @@ impl Attempt {
     /// Publishes the connection, emits `Connected` and starts the driver.
     fn open(&mut self, conn: (FrameSink, FrameStream)) {
         let shared = &self.shared;
-        let (commands, receiver) = mpsc::channel(COMMAND_CAPACITY);
+        let (commands, receiver) = mpsc::unbounded_channel();
         let ctx = DriverContext {
             protocol: shared.config.protocol,
             request_timeout: shared.config.request_timeout,

@@ -71,7 +71,7 @@ pub(crate) fn next_cid(counter: &AtomicU64) -> String {
 /// `disconnect` that it is done.
 pub(crate) async fn drive(
     conn: (FrameSink, FrameStream),
-    commands: mpsc::Receiver<Command>,
+    commands: mpsc::UnboundedReceiver<Command>,
     ctx: DriverContext,
 ) {
     let (sink, mut stream) = conn;
@@ -103,7 +103,7 @@ pub(crate) async fn drive(
 
 struct Driver {
     sink: FrameSink,
-    commands: mpsc::Receiver<Command>,
+    commands: mpsc::UnboundedReceiver<Command>,
     ctx: DriverContext,
     pending: HashMap<String, Reply>,
     /// Request deadlines in sending order. Every request gets the same
@@ -335,9 +335,10 @@ impl Driver {
         for reply in pending.into_values() {
             let _ = reply.send(Err(Error::Disconnected(info.clone())));
         }
-        // `recv`, not `try_recv`: after `close`, it waits for senders that
-        // hold a permit to push their command, and only then returns `None`.
-        // Permits are held only inside `Sender::send`, so this cannot stall.
+        // `recv`, not `try_recv`: after `close`, a push either fails at once
+        // or was counted before the close. `recv` returns every counted
+        // command, waiting for one still being pushed, and only then `None`.
+        // A push is one synchronous call, so this cannot stall.
         while let Some(command) = commands.recv().await {
             reject(command, &info);
         }

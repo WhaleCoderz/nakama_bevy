@@ -87,7 +87,7 @@ impl Backlog {
 /// its timers, over the halves of a fake connection.
 struct Harness {
     fake: Arc<FakeSocketTransport>,
-    commands: mpsc::Sender<Command>,
+    commands: mpsc::UnboundedSender<Command>,
     events: broadcast::Receiver<RealtimeEvent>,
     next_cid: Arc<AtomicU64>,
     driver: JoinHandle<()>,
@@ -115,7 +115,7 @@ impl Harness {
         let (sink, fake_stream) = fake.connect(request).await.unwrap();
         let conn = (sink, stream.unwrap_or(fake_stream));
         let (events, received) = broadcast::channel(16);
-        let (commands, receiver) = mpsc::channel(8);
+        let (commands, receiver) = mpsc::unbounded_channel();
         let ctx = context(heartbeat_interval, events);
         let next_cid = Arc::clone(&ctx.next_cid);
         let start = Instant::now();
@@ -156,7 +156,7 @@ impl Harness {
         let (written, done) = oneshot::channel();
         let message = envelope::Message::MatchDataSend(MatchDataSend::default());
         let command = Command::Send { message, written };
-        assert!(self.commands.send(command).await.is_ok());
+        assert!(self.commands.send(command).is_ok());
         assert_eq!(done.await, Ok(Ok(())));
     }
 
@@ -173,7 +173,7 @@ impl Harness {
             message,
             reply,
         };
-        assert!(self.commands.send(command).await.is_ok());
+        assert!(self.commands.send(command).is_ok());
         answer
     }
 
@@ -460,7 +460,7 @@ impl futures_util::Sink<Frame> for StuckSink {
 async fn stuck_close_reply_delays_the_end_by_the_bound_only() {
     let (events, mut received) = broadcast::channel(4);
     let ctx = context(None, events);
-    let (commands, receiver) = mpsc::channel(1);
+    let (commands, receiver) = mpsc::unbounded_channel();
     let (reply, answer) = oneshot::channel();
     let message = envelope::Message::MatchCreate(MatchCreate::default());
     let request = Command::Request {
@@ -468,7 +468,7 @@ async fn stuck_close_reply_delays_the_end_by_the_bound_only() {
         message,
         reply,
     };
-    assert!(commands.send(request).await.is_ok());
+    assert!(commands.send(request).is_ok());
     let close = Frame::Close {
         code: 1000,
         reason: "bye".into(),
@@ -496,7 +496,7 @@ async fn stuck_close_reply_delays_the_end_by_the_bound_only() {
 async fn stream_end_without_close_frame_is_a_transport_error() {
     let (events, mut received) = broadcast::channel(4);
     let ctx = context(None, events);
-    let (commands, receiver) = mpsc::channel(1);
+    let (commands, receiver) = mpsc::unbounded_channel();
     let (reply, answer) = oneshot::channel();
     let message = envelope::Message::MatchCreate(MatchCreate::default());
     let request = Command::Request {
@@ -504,7 +504,7 @@ async fn stream_end_without_close_frame_is_a_transport_error() {
         message,
         reply,
     };
-    assert!(commands.send(request).await.is_ok());
+    assert!(commands.send(request).is_ok());
 
     drive(ending_connection(), receiver, ctx).await;
     let info = DisconnectInfo {
@@ -520,36 +520,48 @@ async fn stream_end_without_close_frame_is_a_transport_error() {
     ));
 }
 
-/// `Sender::send` reserves a permit, then pushes. A command pushed through
-/// a permit taken before the driver closed the channel must still be
-/// answered, not stranded in the closed channel.
-#[tokio::test]
-async fn command_sent_through_a_permit_held_across_the_end_is_rejected() {
+/// The command channel is unbounded (ruling R22): a push either fails at
+/// once or is counted before the driver closes the channel, and the final
+/// drain answers every counted command. So every command pushed from another
+/// thread while the driver ends is answered with the disconnect, and none is
+/// dropped unanswered.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn command_pushed_while_the_driver_ends_is_rejected_not_lost() {
     let (events, _) = broadcast::channel(4);
     let ctx = context(None, events);
-    let (commands, receiver) = mpsc::channel(1);
-    let permit = commands.reserve().await.unwrap();
-    let driver = tokio::spawn(drive(ending_connection(), receiver, ctx));
-    let wait = Duration::from_secs(5);
-    let closed = async {
-        while !commands.is_closed() {
-            tokio::time::sleep(Duration::from_millis(1)).await;
+    let (commands, receiver) = mpsc::unbounded_channel();
+    let (first, first_pushed) = std::sync::mpsc::channel();
+    let pusher = std::thread::spawn(move || {
+        let mut answers = Vec::new();
+        loop {
+            let (reply, answer) = oneshot::channel();
+            let request = Command::Request {
+                cid: answers.len().to_string(),
+                message: envelope::Message::MatchCreate(MatchCreate::default()),
+                reply,
+            };
+            if commands.send(request).is_err() {
+                return answers;
+            }
+            answers.push(answer);
+            if answers.len() == 1 {
+                let _ = first.send(());
+            }
         }
-    };
-    tokio::time::timeout(wait, closed).await.unwrap();
-
-    let (reply, answer) = oneshot::channel();
-    permit.send(Command::Request {
-        cid: "1".into(),
-        message: envelope::Message::MatchCreate(MatchCreate::default()),
-        reply,
     });
+    first_pushed.recv().unwrap();
+    let wait = Duration::from_secs(5);
+    let ended = tokio::time::timeout(wait, drive(ending_connection(), receiver, ctx)).await;
+    assert!(ended.is_ok(), "the driver stalled");
+
+    let answers = pusher.join().unwrap();
     let info = DisconnectInfo {
         code: close_code::TRANSPORT_ERROR,
         reason: "connection closed without a close frame".into(),
         remote: false,
     };
-    let answer = tokio::time::timeout(wait, answer).await;
-    assert_eq!(answer, Ok(Ok(Err(Error::Disconnected(info)))));
-    assert!(tokio::time::timeout(wait, driver).await.is_ok());
+    assert!(!answers.is_empty());
+    for answer in answers {
+        assert_eq!(answer.await, Ok(Err(Error::Disconnected(info.clone()))));
+    }
 }
