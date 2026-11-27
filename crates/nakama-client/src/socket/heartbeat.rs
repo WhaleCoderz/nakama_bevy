@@ -29,8 +29,10 @@ pub(super) struct Heartbeat {
 
 impl Heartbeat {
     /// Starts the idle clock now. A ping waits `interval` for its pong, or
-    /// `request_timeout` when the heartbeat is off.
+    /// `request_timeout` when the heartbeat is off. A zero `interval` turns
+    /// it off: it would ping at once and give each pong no time at all.
     pub(super) fn new(interval: Option<Duration>, request_timeout: Duration) -> Heartbeat {
+        let interval = interval.filter(|wait| !wait.is_zero());
         Heartbeat {
             interval,
             pong_wait: interval.unwrap_or(request_timeout),

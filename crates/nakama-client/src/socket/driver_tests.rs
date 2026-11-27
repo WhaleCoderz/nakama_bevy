@@ -368,6 +368,24 @@ async fn heartbeat_none_never_pings() {
     assert!(!h.driver.is_finished());
 }
 
+/// A zero interval would ping at once and give each pong no time at all,
+/// so it turns the heartbeat off, as `None` does. An explicit ping then
+/// waits the request timeout.
+#[tokio::test(start_paused = true)]
+async fn zero_heartbeat_interval_turns_the_heartbeat_off() {
+    let mut h = Harness::start(Some(Duration::ZERO)).await;
+    h.at(60_000).await;
+    assert!(h.fake.sent_frames().is_empty());
+    assert!(!h.driver.is_finished());
+    let answer = h.ping().await;
+    h.at(60_000 + 14_999).await;
+    assert!(!h.driver.is_finished());
+    h.at(60_000 + 15_001).await;
+    h.assert_heartbeat_failure();
+    let expected = Err(Error::Disconnected(heartbeat_failure()));
+    assert_eq!(answer.await, Ok(expected));
+}
+
 /// Ruling R6: the ping's future fails with the disconnect, not a timeout.
 #[tokio::test(start_paused = true)]
 async fn explicit_ping_without_pong_closes_with_4000() {

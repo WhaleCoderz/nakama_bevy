@@ -43,6 +43,11 @@ pub struct SocketConfig {
     /// [`request_timeout`](Self::request_timeout) instead.
     /// [`Socket::ping`](crate::Socket::ping) checks the connection on demand.
     ///
+    /// The interval is also how long any ping, heartbeat or explicit, waits
+    /// for its pong. A value below the round-trip time therefore always
+    /// closes the connection with 4000. `Some(Duration::ZERO)` turns the
+    /// heartbeat off, as `None` does.
+    ///
     /// nakama-cpp: `setHeartbeatIntervalMs`.
     pub heartbeat_interval: Option<Duration>,
     /// Time to wait for a reply to a request. Defaults to
