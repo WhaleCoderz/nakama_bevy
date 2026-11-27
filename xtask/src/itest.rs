@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use crate::server::with_server;
 
 const EXAMPLE_TIMEOUT: Duration = Duration::from_secs(60);
+const EXAMPLES: [&str; 2] = ["login", "realtime_match"];
 const EXAMPLE_POLL: Duration = Duration::from_millis(100);
 
 /// Waits for `child`, killing it if it outlives `timeout`.
@@ -28,17 +29,22 @@ fn wait_with_timeout(child: &mut Child, timeout: Duration) -> std::io::Result<Ex
     }
 }
 
-/// Runs the desktop login example against the live server, bounded by a timeout.
-fn run_login_example() -> Result<(), String> {
+/// Runs the example `name` against the live server, bounded by a timeout.
+fn run_example(name: &str) -> Result<(), String> {
     let mut child = Command::new("cargo")
-        .args(["run", "-p", "bevy_nakama", "--example", "login"])
+        .args(["run", "-p", "bevy_nakama", "--example", name])
         .spawn()
-        .map_err(|e| format!("failed to run the login example: {e}"))?;
+        .map_err(|e| format!("failed to run the {name} example: {e}"))?;
     match wait_with_timeout(&mut child, EXAMPLE_TIMEOUT) {
         Ok(status) if status.success() => Ok(()),
-        Ok(status) => Err(format!("login example failed: {status}")),
-        Err(e) => Err(format!("login example: {e}")),
+        Ok(status) => Err(format!("{name} example failed: {status}")),
+        Err(e) => Err(format!("{name} example: {e}")),
     }
+}
+
+/// Runs every example in order, stopping at the first failure.
+fn run_examples() -> Result<(), String> {
+    EXAMPLES.iter().try_for_each(|name| run_example(name))
 }
 
 pub fn run(test_args: &[String]) -> ExitCode {
@@ -48,7 +54,7 @@ pub fn run(test_args: &[String]) -> ExitCode {
             .args(test_args)
             .status();
         match status {
-            Ok(status) if status.success() => match run_login_example() {
+            Ok(status) if status.success() => match run_examples() {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("{e}");
