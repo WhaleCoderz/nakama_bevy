@@ -1,0 +1,109 @@
+//! The heartbeat's clock, after nakama-cpp `NRtClient::heartbeat`. A ping goes
+//! out once a full interval passes with nothing sent. A ping whose pong does
+//! not arrive within the next interval means the connection is dead.
+
+use std::collections::VecDeque;
+use std::time::Duration;
+use tokio::time::Instant;
+
+/// The close reason of a heartbeat failure, as in nakama-cpp.
+pub(super) const FAILURE_REASON: &str = "Heartbeat failure";
+
+/// Far enough ahead to mean "never" without overflowing `Instant`. Tokio uses
+/// the same bound for its own far-future timers.
+const NEVER: Duration = Duration::from_secs(86_400 * 365 * 30);
+
+/// When the next heartbeat ping is due, and which pings await their pong.
+pub(super) struct Heartbeat {
+    /// Idle time before a ping; `None` sends no heartbeat pings.
+    interval: Option<Duration>,
+    /// How long any ping, heartbeat or explicit, waits for its pong.
+    pong_wait: Duration,
+    /// When the last frame was written. This is the idle clock.
+    last_sent: Instant,
+    /// Pings awaiting their pong, with their deadlines, in sending order.
+    /// They all wait `pong_wait`, so this is also deadline order.
+    pings: VecDeque<(Instant, String)>,
+}
+
+impl Heartbeat {
+    /// Starts the idle clock now. A ping waits `interval` for its pong, or
+    /// `request_timeout` when the heartbeat is off.
+    pub(super) fn new(interval: Option<Duration>, request_timeout: Duration) -> Heartbeat {
+        Heartbeat {
+            interval,
+            pong_wait: interval.unwrap_or(request_timeout),
+            last_sent: Instant::now(),
+            pings: VecDeque::new(),
+        }
+    }
+
+    /// Restarts the idle clock, because a frame was just written.
+    pub(super) fn sent(&mut self) {
+        self.last_sent = Instant::now();
+    }
+
+    /// Starts waiting for the pong of the ping sent under `cid`.
+    pub(super) fn ping_sent(&mut self, cid: String) {
+        self.pings
+            .push_back((after(Instant::now(), self.pong_wait), cid));
+    }
+
+    /// Stops waiting for a pong under `cid`. Any reply counts, even an error:
+    /// the server answered.
+    pub(super) fn answered(&mut self, cid: &str) {
+        if let Some(index) = self.pings.iter().position(|(_, ping)| ping == cid) {
+            self.pings.remove(index);
+        }
+    }
+
+    /// Whether a ping still awaits its pong.
+    pub(super) fn is_awaiting_pong(&self) -> bool {
+        !self.pings.is_empty()
+    }
+
+    /// When the heartbeat next needs the driver. While a ping awaits its
+    /// pong, that is the pong's deadline, and no other ping goes out.
+    /// Otherwise it is the end of the idle interval, if the heartbeat is on.
+    pub(super) fn next_wake(&self) -> Option<Instant> {
+        match self.pings.front() {
+            Some((deadline, _)) => Some(*deadline),
+            None => self
+                .interval
+                .map(|interval| after(self.last_sent, interval)),
+        }
+    }
+}
+
+/// `wait` after `start`, capped at [`NEVER`] so a huge configured duration
+/// cannot overflow `Instant` and panic the driver.
+fn after(start: Instant, wait: Duration) -> Instant {
+    start + wait.min(NEVER)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn huge_durations_do_not_overflow() {
+        let mut heartbeat = Heartbeat::new(Some(Duration::MAX), Duration::MAX);
+        assert!(heartbeat.next_wake().is_some());
+        heartbeat.ping_sent("1".into());
+        assert!(heartbeat.next_wake().is_some());
+    }
+
+    #[test]
+    fn any_reply_under_the_cid_ends_the_wait() {
+        let mut heartbeat = Heartbeat::new(None, Duration::from_secs(1));
+        assert_eq!(heartbeat.next_wake(), None);
+        heartbeat.ping_sent("1".into());
+        heartbeat.ping_sent("2".into());
+        heartbeat.answered("1");
+        heartbeat.answered("9");
+        assert!(heartbeat.is_awaiting_pong());
+        heartbeat.answered("2");
+        assert!(!heartbeat.is_awaiting_pong());
+        assert_eq!(heartbeat.next_wake(), None);
+    }
+}

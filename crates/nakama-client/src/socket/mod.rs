@@ -5,6 +5,7 @@ pub(crate) mod codec;
 mod config;
 pub(crate) mod driver;
 mod event;
+mod heartbeat;
 mod url;
 
 pub use config::{
@@ -21,7 +22,7 @@ use crate::{Error, Session};
 use driver::{Command, DriverContext};
 use std::fmt;
 use std::future::Future;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use tokio::sync::{broadcast, mpsc, oneshot};
 
@@ -41,7 +42,7 @@ const COMMAND_CAPACITY: usize = 64;
 ///   finishes, and after the connection ends, it fails at once with
 ///   [`Error::NotConnected`].
 /// - A request with no reply within [`SocketConfig::request_timeout`] fails
-///   with [`Error::Timeout`].
+///   with [`Error::Timeout`]. [`ping`](Self::ping) is the exception.
 /// - A request in flight when the connection ends fails with
 ///   [`Error::Disconnected`].
 ///
@@ -64,8 +65,8 @@ struct Shared {
     config: SocketConfig,
     transport: Arc<dyn SocketTransport>,
     events: broadcast::Sender<RealtimeEvent>,
-    /// The next request's `cid`.
-    next_cid: AtomicU64,
+    /// The next request's `cid`. The driver takes heartbeat `cid`s from it too.
+    next_cid: Arc<AtomicU64>,
     state: Mutex<State>,
 }
 
@@ -104,7 +105,7 @@ impl Socket {
             config,
             transport,
             events,
-            next_cid: AtomicU64::new(1),
+            next_cid: Arc::new(AtomicU64::new(1)),
             state: Mutex::default(),
         };
         Socket {
@@ -178,7 +179,19 @@ impl Socket {
         self.shared.events.subscribe()
     }
 
-    /// Sends a `ping` and resolves when the matching `pong` arrives.
+    /// Sends a `ping` and resolves when the matching `pong` arrives. Use it to
+    /// check the connection at once, for example when the app returns from
+    /// the background.
+    ///
+    /// The pong must arrive within [`SocketConfig::heartbeat_interval`], or
+    /// within [`SocketConfig::request_timeout`] when the heartbeat is off.
+    /// Without it, the connection is taken for dead: the socket closes it
+    /// with [`close_code::HEARTBEAT_FAILURE`] (4000), emits
+    /// [`RealtimeEvent::Disconnected`], and this future fails with
+    /// [`Error::Disconnected`].
+    ///
+    /// nakama-cpp has no public ping; its heartbeat (`NRtClient::heartbeat`)
+    /// sends the same message.
     pub fn ping(&self) -> impl Future<Output = Result<(), Error>> + Send + use<> {
         let pong = self.request(envelope::Message::Ping(realtime::Ping {}));
         async move { pong.await.map(drop) }
@@ -263,7 +276,7 @@ impl Shared {
     }
 
     fn next_cid(&self) -> String {
-        self.next_cid.fetch_add(1, Ordering::Relaxed).to_string()
+        driver::next_cid(&self.next_cid)
     }
 }
 
@@ -354,6 +367,8 @@ impl Attempt {
         let ctx = DriverContext {
             protocol: shared.config.protocol,
             request_timeout: shared.config.request_timeout,
+            heartbeat_interval: shared.config.heartbeat_interval,
+            next_cid: Arc::clone(&shared.next_cid),
             events: shared.events.clone(),
         };
         shared.state().link = Link::Open(commands);

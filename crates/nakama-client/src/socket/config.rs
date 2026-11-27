@@ -28,8 +28,20 @@ pub enum Protocol {
 pub struct SocketConfig {
     /// Wire format. Defaults to [`Protocol::Protobuf`].
     pub protocol: Protocol,
-    /// Interval between heartbeat pings; `None` disables them. Defaults to
+    /// Heartbeat interval; `None` turns the heartbeat off. Defaults to
     /// [`DEFAULT_HEARTBEAT_INTERVAL`] (5 s).
+    ///
+    /// After a full interval with nothing sent, the socket sends a ping. If
+    /// the pong does not arrive within the next interval, it closes the
+    /// connection with
+    /// [`close_code::HEARTBEAT_FAILURE`](crate::socket::close_code::HEARTBEAT_FAILURE)
+    /// (4000) and emits
+    /// [`RealtimeEvent::Disconnected`](crate::socket::RealtimeEvent::Disconnected).
+    /// So a connection that goes quiet and dies is reported within two
+    /// intervals. While the game keeps sending, no heartbeat ping goes out;
+    /// [`Socket::ping`](crate::Socket::ping) checks the connection on demand.
+    ///
+    /// nakama-cpp: `setHeartbeatIntervalMs`.
     pub heartbeat_interval: Option<Duration>,
     /// Time to wait for a reply to a request. Defaults to
     /// [`DEFAULT_REQUEST_TIMEOUT`] (15 s).

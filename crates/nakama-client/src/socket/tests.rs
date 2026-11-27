@@ -373,6 +373,28 @@ async fn request_times_out_and_late_reply_is_ignored() {
     assert_eq!(f.events.try_recv().err(), Some(TryRecvError::Empty));
 }
 
+/// The paused-clock heartbeat tests are in `driver.rs`; this one checks that
+/// the socket hands the driver its `heartbeat_interval`, in real time.
+#[tokio::test]
+async fn ping_without_pong_disconnects_with_heartbeat_failure() {
+    let f = fixture_with(SocketConfig {
+        heartbeat_interval: Some(Duration::from_millis(50)),
+        ..SocketConfig::default()
+    });
+    f.socket.connect(&session(), true).await.unwrap();
+    let info = DisconnectInfo {
+        code: close_code::HEARTBEAT_FAILURE,
+        reason: "Heartbeat failure".into(),
+        remote: false,
+    };
+    let ping = tokio::time::timeout(WAIT, f.socket.ping()).await;
+    assert_eq!(ping, Ok(Err(Error::Disconnected(info.clone()))));
+    assert!(!f.socket.is_connected());
+
+    drop(f.socket);
+    assert_eq!(disconnects(&events_until_closed(f.events).await), [info]);
+}
+
 #[tokio::test]
 async fn server_close_fails_pending_and_emits_disconnected_once() {
     let f = fixture();
