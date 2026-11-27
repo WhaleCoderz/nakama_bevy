@@ -106,11 +106,28 @@ pub(crate) fn forward_socket_events(
 
 /// On resume, probes a live socket with a ping. The result is ignored: a dead
 /// connection reaches the game as [`SocketDisconnected`].
+///
+/// A resume is `WillResume` or `Running` after `WillSuspend` or `Suspended`.
+/// bevy_winit 0.20 never sends `WillResume`, only `Running`, and it also sends
+/// `Running` at startup, which is no resume. A backend that sends both
+/// `WillResume` and `Running` gets one ping.
 pub(crate) fn ping_on_resume(
     mut lifecycle: MessageReader<AppLifecycle>,
+    mut suspended: Local<bool>,
     socket: Res<NakamaSocket>,
 ) {
-    if lifecycle.read().any(|l| *l == AppLifecycle::WillResume) && socket.is_connected() {
+    let mut resumed = false;
+    for state in lifecycle.read() {
+        match state {
+            AppLifecycle::WillSuspend | AppLifecycle::Suspended => *suspended = true,
+            AppLifecycle::WillResume | AppLifecycle::Running if *suspended => {
+                *suspended = false;
+                resumed = true;
+            }
+            _ => {}
+        }
+    }
+    if resumed && socket.is_connected() {
         let ping = socket.ping();
         IoTaskPool::get()
             .spawn(async move {

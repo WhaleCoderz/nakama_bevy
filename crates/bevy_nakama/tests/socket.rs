@@ -50,7 +50,12 @@ fn harness() -> Harness {
         )],
         _ => vec![],
     });
-    let socket = client.create_socket_with_transport(SocketConfig::default(), fake.clone());
+    // No heartbeat, so every ping a test counts is one the plugin sent.
+    let config = SocketConfig {
+        heartbeat_interval: None,
+        ..SocketConfig::default()
+    };
+    let socket = client.create_socket_with_transport(config, fake.clone());
     let session = Session::restore(
         &fake_jwt("u1", "bob", FAR_FUTURE, &[]),
         &fake_jwt("u1", "bob", FAR_FUTURE + 60, &[]),
@@ -184,29 +189,62 @@ fn pings(h: &Harness) -> usize {
         .count()
 }
 
-#[test]
-fn resume_sends_an_immediate_ping() {
-    let mut h = harness();
-    connect(&mut h);
-    h.app.world_mut().write_message(AppLifecycle::WillResume);
-    for _ in 0..400 {
+/// Writes each lifecycle state in a frame of its own, as a windowing backend
+/// does.
+fn lifecycle(h: &mut Harness, states: &[AppLifecycle]) {
+    for state in states {
+        h.app.world_mut().write_message(*state);
         h.app.update();
-        if pings(&h) == 1 {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(5));
     }
-    panic!("no ping sent");
 }
 
+/// Returns once every frame queued so far has gone out. Frames leave in call
+/// order, so once a later request is answered, every earlier one was sent.
+fn flush(h: &Harness) {
+    bevy::tasks::block_on(h.socket.create_match("")).unwrap();
+}
+
+/// QA 2 Important 1: bevy_winit 0.20.1 never sends `WillResume`. It goes from
+/// `Suspended` straight to `Running`.
+#[test]
+fn running_after_suspended_sends_one_ping() {
+    let mut h = harness();
+    connect(&mut h);
+    lifecycle(&mut h, &[AppLifecycle::Suspended, AppLifecycle::Running]);
+    flush(&h);
+    assert_eq!(pings(&h), 1);
+}
+
+/// bevy_winit starts the app with `Idle`, then `Running`: that is no resume.
+#[test]
+fn running_without_a_suspend_sends_no_ping() {
+    let mut h = harness();
+    connect(&mut h);
+    lifecycle(&mut h, &[AppLifecycle::Running]);
+    flush(&h);
+    assert_eq!(pings(&h), 0);
+}
+
+/// A backend that sends both `WillResume` and `Running` gets one ping.
+#[test]
+fn will_resume_then_running_sends_one_ping() {
+    let mut h = harness();
+    connect(&mut h);
+    let states = [
+        AppLifecycle::Suspended,
+        AppLifecycle::WillResume,
+        AppLifecycle::Running,
+    ];
+    lifecycle(&mut h, &states);
+    flush(&h);
+    assert_eq!(pings(&h), 1);
+}
+
+/// Nothing goes out without a connection, so the count needs no wait.
 #[test]
 fn resume_while_disconnected_sends_nothing() {
     let mut h = harness();
-    h.app.world_mut().write_message(AppLifecycle::WillResume);
-    for _ in 0..20 {
-        h.app.update();
-        std::thread::sleep(Duration::from_millis(2));
-    }
+    lifecycle(&mut h, &[AppLifecycle::Suspended, AppLifecycle::Running]);
     assert_eq!(pings(&h), 0);
 }
 
