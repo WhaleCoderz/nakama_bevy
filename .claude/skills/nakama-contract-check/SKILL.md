@@ -81,8 +81,9 @@ boundary that applies.
 - **Check:**
   - bearer endpoints use `bearer_call*`, so they auto-refresh and retry once on 401;
   - `session_logout` uses a plain call;
-  - methods that take a credential of their own (`link_*`) cannot have a credential 401
-    trigger a pointless session refresh, or the extra refresh is documented.
+  - methods that verify a third-party credential (social `link_*`/`unlink_*`, generic
+    `link`/`unlink`) use `credential_call_unit`, so a credential 401 does not trigger a
+    session refresh and resend, and their rustdoc says so.
 
 ### B6. PARITY.md ↔ code ↔ tests
 

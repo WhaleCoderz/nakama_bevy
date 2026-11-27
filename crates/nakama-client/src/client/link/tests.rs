@@ -1,8 +1,13 @@
-use crate::Session;
-use crate::client::fixtures::{FAR_FUTURE, assert_request, client};
-use crate::client::{FacebookImport, GameCenterCredentials};
+use crate::client::fixtures::{
+    FAR_FUTURE, REFRESH_PATH, assert_request, client, header, path, paths, refresh_response,
+    session_expiring_in,
+};
+use crate::client::{Client, FacebookImport, GameCenterCredentials};
 use crate::testing::{FakeHttpTransport, fake_jwt, json_response};
+use crate::{Error, Session};
 use serde_json::json;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
 fn session() -> Session {
@@ -327,4 +332,166 @@ async fn unlink_builds_request() {
         .await
         .unwrap();
     check(&fake, &s, "/v2/account/unlink", &[], generic_body());
+}
+
+/// A pending link or unlink call.
+type Call = Pin<Box<dyn Future<Output = Result<(), Error>> + Send>>;
+
+/// Answers refreshes with a fresh session and every other request with
+/// `status`, as Nakama does for a rejected credential.
+fn fake_answering(status: u16) -> Arc<FakeHttpTransport> {
+    FakeHttpTransport::new(move |request| {
+        if path(request) == REFRESH_PATH {
+            return json_response(200, refresh_response());
+        }
+        let body = json!({"code": 16, "message": "Could not authenticate profile."});
+        json_response(status, body)
+    })
+}
+
+/// Every link and unlink call that verifies a third-party credential, with
+/// the path each one sends to.
+fn credential_calls(c: &Client, s: &Session) -> Vec<(&'static str, Call)> {
+    let facebook = FacebookImport::default();
+    vec![
+        (
+            "/v2/account/link/apple",
+            Box::pin(c.link_apple(s, "t", true)),
+        ),
+        ("/v2/account/unlink/apple", Box::pin(c.unlink_apple(s, "t"))),
+        (
+            "/v2/account/link/google",
+            Box::pin(c.link_google(s, "t", true)),
+        ),
+        (
+            "/v2/account/unlink/google",
+            Box::pin(c.unlink_google(s, "t")),
+        ),
+        (
+            "/v2/account/link/facebook",
+            Box::pin(c.link_facebook(s, "t", facebook)),
+        ),
+        (
+            "/v2/account/unlink/facebook",
+            Box::pin(c.unlink_facebook(s, "t")),
+        ),
+        (
+            "/v2/account/link/facebookinstantgame",
+            Box::pin(c.link_facebook_instant_game(s, "t")),
+        ),
+        (
+            "/v2/account/unlink/facebookinstantgame",
+            Box::pin(c.unlink_facebook_instant_game(s, "t")),
+        ),
+        (
+            "/v2/account/link/gamecenter",
+            Box::pin(c.link_game_center(s, creds())),
+        ),
+        (
+            "/v2/account/unlink/gamecenter",
+            Box::pin(c.unlink_game_center(s, creds())),
+        ),
+        (
+            "/v2/account/link/steam",
+            Box::pin(c.link_steam(s, "t", false)),
+        ),
+        ("/v2/account/unlink/steam", Box::pin(c.unlink_steam(s, "t"))),
+        ("/v2/account/link", Box::pin(c.link(s, "p", payload()))),
+        ("/v2/account/unlink", Box::pin(c.unlink(s, "p", payload()))),
+    ]
+}
+
+/// The link and unlink calls whose only credential is the session's own
+/// identifier, with the path each one sends to.
+fn identity_calls(c: &Client, s: &Session) -> Vec<(&'static str, Call)> {
+    vec![
+        (
+            "/v2/account/link/device",
+            Box::pin(c.link_device(s, "device-0001")),
+        ),
+        (
+            "/v2/account/unlink/device",
+            Box::pin(c.unlink_device(s, "device-0001")),
+        ),
+        (
+            "/v2/account/link/custom",
+            Box::pin(c.link_custom(s, "custom-0001")),
+        ),
+        (
+            "/v2/account/unlink/custom",
+            Box::pin(c.unlink_custom(s, "custom-0001")),
+        ),
+        (
+            "/v2/account/link/email",
+            Box::pin(c.link_email(s, "a@b.c", "password-1234")),
+        ),
+        (
+            "/v2/account/unlink/email",
+            Box::pin(c.unlink_email(s, "a@b.c", "password-1234")),
+        ),
+    ]
+}
+
+/// Nakama answers a rejected credential with 401, as it does a rejected
+/// session. Resending would verify the credential twice and rotate the
+/// session's tokens, so these calls return the 401 after one request
+/// (`link_google` and `unlink_steam` among them).
+#[tokio::test]
+async fn credential_calls_return_401_without_refresh_or_resend() {
+    let (fake, s) = (fake_answering(401), session());
+    let client = client(&fake);
+    let mut refreshed = client.session_refreshed();
+    let token = s.token();
+    let mut expected = Vec::new();
+
+    for (route, call) in credential_calls(&client, &s) {
+        let result = call.await;
+        assert!(
+            matches!(result, Err(Error::Api { status: 401, .. })),
+            "{route}: got {result:?}"
+        );
+        expected.push(route);
+    }
+
+    assert_eq!(paths(&fake), expected);
+    assert_eq!(s.token(), token);
+    assert!(refreshed.try_recv().is_err(), "the session was refreshed");
+}
+
+#[tokio::test]
+async fn identity_calls_refresh_and_resend_once_after_401() {
+    let (fake, s) = (fake_answering(401), session());
+    let client = client(&fake);
+    let mut expected = Vec::new();
+
+    for (route, call) in identity_calls(&client, &s) {
+        let result = call.await;
+        assert!(
+            matches!(result, Err(Error::Api { status: 401, .. })),
+            "{route}: got {result:?}"
+        );
+        expected.extend([route, REFRESH_PATH, route]);
+    }
+
+    assert_eq!(paths(&fake), expected);
+}
+
+#[tokio::test]
+async fn credential_calls_still_refresh_an_expiring_token_first() {
+    let fake = fake_answering(200);
+    let s = session_expiring_in(5, 7200);
+    let old = s.token();
+
+    client(&fake)
+        .link_google(&s, "fake-token", false)
+        .await
+        .unwrap();
+
+    assert_eq!(paths(&fake), [REFRESH_PATH, "/v2/account/link/google"]);
+    assert_ne!(s.token(), old);
+    let auth = format!("Bearer {}", s.token());
+    assert_eq!(
+        header(&fake.requests()[1], "Authorization"),
+        Some(auth.as_str())
+    );
 }

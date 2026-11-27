@@ -47,7 +47,7 @@ pub(crate) async fn bearer_call<B: Serialize, T: DeserializeOwned>(
     body: Option<&B>,
     session: &Session,
 ) -> Result<T, Error> {
-    with_bearer(inner, session, |token| async move {
+    with_bearer(inner, session, true, |token| async move {
         call(inner, route, query, body, Some(&token)).await
     })
     .await
@@ -61,15 +61,39 @@ pub(crate) async fn bearer_call_unit<B: Serialize>(
     body: Option<&B>,
     session: &Session,
 ) -> Result<(), Error> {
-    with_bearer(inner, session, |token| async move {
+    with_bearer(inner, session, true, |token| async move {
         call_unit(inner, route, query, body, Some(&token)).await
     })
     .await
 }
 
-/// Runs `send` with the session token: refresh first when expiring, retry
-/// once after a 401. With `auto_refresh` off, `send` runs once.
-async fn with_bearer<T, F, Fut>(inner: &Inner, session: &Session, send: F) -> Result<T, Error>
+/// Like [`bearer_call_unit`], for link and unlink routes that verify a
+/// third-party credential. Nakama rejects a bad credential with a 401, as it
+/// does a bad session, so a 401 is returned as is: resending would verify the
+/// credential twice and rotate the session's tokens. A token about to expire
+/// is still refreshed first.
+pub(crate) async fn credential_call_unit<B: Serialize>(
+    inner: &Inner,
+    route: &Route,
+    query: &[(&str, String)],
+    body: Option<&B>,
+    session: &Session,
+) -> Result<(), Error> {
+    with_bearer(inner, session, false, |token| async move {
+        call_unit(inner, route, query, body, Some(&token)).await
+    })
+    .await
+}
+
+/// Runs `send` with the session token: refresh first when expiring and,
+/// with `retry_on_401`, refresh and resend once after a 401. With
+/// `auto_refresh` off, `send` runs once.
+async fn with_bearer<T, F, Fut>(
+    inner: &Inner,
+    session: &Session,
+    retry_on_401: bool,
+    send: F,
+) -> Result<T, Error>
 where
     F: Fn(String) -> Fut,
     Fut: Future<Output = Result<T, Error>>,
@@ -80,7 +104,9 @@ where
     let refreshed = ensure_fresh(inner, session).await?;
     let sent = session.token();
     match send(sent.clone()).await {
-        Err(Error::Api { status: 401, .. }) if !refreshed && has_refresh_token(session) => {
+        Err(Error::Api { status: 401, .. })
+            if retry_on_401 && !refreshed && has_refresh_token(session) =>
+        {
             refresh_if_token_unchanged(inner, session, &sent).await?;
             send(session.token()).await
         }
