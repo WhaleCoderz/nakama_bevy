@@ -5,6 +5,7 @@ description = "Unofficial Bevy plugin for the Nakama game server."
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [dependencies]
 nakama-client = { path = "../nakama-client", version = "0.1.0" }
