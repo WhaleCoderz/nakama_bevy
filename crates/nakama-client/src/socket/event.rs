@@ -47,8 +47,6 @@ pub enum RealtimeEvent {
 
 impl RealtimeEvent {
     /// Maps a server-push message to its event; `None` for any other message.
-    // Used by the socket driver, which lands with the next task.
-    #[allow(dead_code)]
     pub(crate) fn from_push(message: envelope::Message) -> Option<RealtimeEvent> {
         match message {
             envelope::Message::Error(m) => Some(Self::Error(m)),

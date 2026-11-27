@@ -7,8 +7,6 @@ use ::url::form_urlencoded::byte_serialize;
 ///
 /// The token is URL-encoded. `format` is omitted for JSON, which is the
 /// server's default.
-// Used by the socket, which lands with the next task.
-#[allow(dead_code)]
 pub(crate) fn socket_url(
     config: &ClientConfig,
     token: &str,

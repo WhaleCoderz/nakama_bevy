@@ -38,7 +38,8 @@ pub struct SocketConfig {
     /// [`DEFAULT_CONNECT_TIMEOUT`] (10 s).
     pub connect_timeout: Duration,
     /// Capacity of the event channel. Defaults to [`DEFAULT_EVENT_CAPACITY`]
-    /// (256); a slow consumer loses the oldest events.
+    /// (256); a slow consumer loses the oldest events. A capacity of 0 is
+    /// raised to 1.
     pub event_capacity: usize,
     /// TLS settings for `wss`. `None` uses the crate's default configuration.
     pub tls: Option<Arc<rustls::ClientConfig>>,

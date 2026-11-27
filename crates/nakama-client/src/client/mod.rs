@@ -9,10 +9,11 @@ mod request;
 
 pub use auth::AuthOptions;
 pub use auth_social::{FacebookImport, GameCenterCredentials};
+pub(crate) use refresh::ensure_session_fresh;
 
 use crate::runtime::Runtime;
-use crate::transport::{HttpTransport, ReqwestTransport};
-use crate::{ClientConfig, Error, Session};
+use crate::transport::{HttpTransport, ReqwestTransport, SocketTransport, WebSocketsTransport};
+use crate::{ClientConfig, Error, Session, Socket, SocketConfig};
 use std::future::Future;
 use std::sync::Arc;
 use tokio::sync::broadcast;
@@ -79,6 +80,31 @@ impl Client {
     /// `RecvError::Lagged` and then the newest ones.
     pub fn session_refreshed(&self) -> broadcast::Receiver<Session> {
         self.inner.session_refreshed.subscribe()
+    }
+
+    /// Creates a realtime socket that connects with `tokio-websockets`. It
+    /// shares this client's server address, session refresh and runtime; it
+    /// does not connect until [`Socket::connect`].
+    ///
+    /// nakama-cpp: `createRtClient`.
+    pub fn create_socket(&self, config: SocketConfig) -> Socket {
+        self.create_socket_with_transport(config, Arc::new(WebSocketsTransport))
+    }
+
+    /// Like [`Client::create_socket`], with a custom WebSocket transport.
+    ///
+    /// nakama-cpp: `createRtClient(transport)`.
+    pub fn create_socket_with_transport(
+        &self,
+        config: SocketConfig,
+        transport: Arc<dyn SocketTransport>,
+    ) -> Socket {
+        Socket::new(
+            Arc::clone(&self.inner),
+            self.runtime.clone(),
+            config,
+            transport,
+        )
     }
 
     /// The endpoint pipeline: when polled, runs `body` on the client's

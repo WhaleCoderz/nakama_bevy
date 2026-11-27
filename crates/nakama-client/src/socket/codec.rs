@@ -7,8 +7,6 @@ use crate::transport::Frame;
 use prost::Message;
 
 /// Encodes `envelope`: protobuf becomes a binary frame, JSON a text frame.
-// Used by the socket driver, which lands with the next task.
-#[allow(dead_code)]
 pub(crate) fn encode(protocol: Protocol, envelope: &Envelope) -> Result<Frame, Error> {
     match protocol {
         Protocol::Protobuf => Ok(Frame::Binary(envelope.encode_to_vec())),
@@ -20,8 +18,6 @@ pub(crate) fn encode(protocol: Protocol, envelope: &Envelope) -> Result<Frame, E
 
 /// Decodes a frame of the kind `protocol` uses. Close frames and frames of the
 /// other kind are `Error::Decode`.
-// Used by the socket driver, which lands with the next task.
-#[allow(dead_code)]
 pub(crate) fn decode(protocol: Protocol, frame: &Frame) -> Result<Envelope, Error> {
     match (protocol, frame) {
         (Protocol::Protobuf, Frame::Binary(bytes)) => {

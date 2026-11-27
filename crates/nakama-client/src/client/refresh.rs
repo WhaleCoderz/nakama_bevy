@@ -116,6 +116,15 @@ where
     }
 }
 
+/// Refreshes `session` before a socket connects with it, as a bearer call
+/// would. A no-op with `auto_refresh` off.
+pub(crate) async fn ensure_session_fresh(inner: &Inner, session: &Session) -> Result<(), Error> {
+    if inner.config.auto_refresh {
+        ensure_fresh(inner, session).await?;
+    }
+    Ok(())
+}
+
 /// Without a refresh token there is nothing to refresh with.
 fn has_refresh_token(session: &Session) -> bool {
     !session.refresh_token().is_empty()

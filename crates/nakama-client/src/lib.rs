@@ -22,4 +22,4 @@ pub use config::ClientConfig;
 pub use error::{Error, GrpcCode, RealtimeErrorCode};
 pub use pbjson_types;
 pub use session::{Session, SessionData};
-pub use socket::{DisconnectInfo, Protocol, RealtimeEvent, SocketConfig};
+pub use socket::{DisconnectInfo, Protocol, RealtimeEvent, Socket, SocketConfig};
