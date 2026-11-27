@@ -7,6 +7,7 @@ pub(crate) mod driver;
 mod event;
 mod heartbeat;
 mod matches;
+mod social;
 mod url;
 
 pub use config::{

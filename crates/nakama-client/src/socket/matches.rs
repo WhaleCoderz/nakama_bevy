@@ -150,7 +150,7 @@ fn into_match(reply: Envelope) -> Result<realtime::Match, Error> {
     }
 }
 
-fn unexpected(wanted: &str, got: Option<Message>) -> Error {
+pub(super) fn unexpected(wanted: &str, got: Option<Message>) -> Error {
     let got = got.map_or("an empty reply", |message| message_name(&message));
     Error::Decode(format!("expected a {wanted} reply, got {got}"))
 }
@@ -161,6 +161,8 @@ fn message_name(message: &Message) -> &'static str {
         Message::Match(_) => "Match",
         Message::MatchmakerTicket(_) => "MatchmakerTicket",
         Message::Error(_) => "Error",
+        Message::Rpc(_) => "Rpc",
+        Message::Status(_) => "Status",
         _ => "another message",
     }
 }

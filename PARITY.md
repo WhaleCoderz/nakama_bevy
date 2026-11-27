@@ -118,13 +118,13 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | matchmaker_matched | Realtime | onMatchmakerMatched | `RealtimeEvent::MatchmakerMatched` | `src/socket/event.rs::from_push_maps_server_pushes_only` | done |
 | matchmaker_remove | Realtime | removeMatchmaker | `Socket::remove_matchmaker` | `src/socket/matches_tests.rs::remove_matchmaker_resolves_on_ack` | done |
 | matchmaker_ticket | Realtime | addMatchmaker | `Socket::add_matchmaker` | `src/socket/matches_tests.rs::add_matchmaker_sends_every_field` | done |
-| notifications | Realtime | onNotifications |  |  | todo |
-| rpc | Realtime | rpc |  |  | todo |
-| status | Realtime | followUsers |  |  | todo |
-| status_follow | Realtime | followUsers |  |  | todo |
-| status_presence_event | Realtime | onStatusPresence |  |  | todo |
-| status_unfollow | Realtime | unfollowUsers |  |  | todo |
-| status_update | Realtime | updateStatus |  |  | todo |
+| notifications | Realtime | onNotifications | `RealtimeEvent::Notifications` | `src/socket/social_tests.rs::push_notifications_is_broadcast` | done |
+| rpc | Realtime | rpc | `Socket::rpc` | `src/socket/social_tests.rs::rpc_sends_id_payload_and_http_key` | done |
+| status | Realtime | followUsers | `Socket::follow_users` | `src/socket/social_tests.rs::follow_users_sends_ids_and_usernames` | done |
+| status_follow | Realtime | followUsers | `Socket::follow_users` | `src/socket/social_tests.rs::follow_users_sends_ids_and_usernames` | done |
+| status_presence_event | Realtime | onStatusPresence | `RealtimeEvent::StatusPresence` | `src/socket/event.rs::from_push_maps_server_pushes_only` | done |
+| status_unfollow | Realtime | unfollowUsers | `Socket::unfollow_users` | `src/socket/social_tests.rs::unfollow_users_resolves_on_ack` | done |
+| status_update | Realtime | updateStatus | `Socket::update_status` | `src/socket/social_tests.rs::update_status_some_sends_string_value` | done |
 | stream_data | Realtime | onStreamData |  |  | todo |
 | stream_presence_event | Realtime | onStreamPresence |  |  | todo |
 | ping | Realtime | setHeartbeatIntervalMs | `Socket::ping` | `src/socket/driver_tests.rs::idle_interval_sends_one_ping` | done |
