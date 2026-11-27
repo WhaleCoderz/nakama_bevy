@@ -8,7 +8,7 @@ mod refresh;
 mod request;
 
 pub use auth::AuthOptions;
-pub use auth_social::GameCenterCredentials;
+pub use auth_social::{FacebookImport, GameCenterCredentials};
 
 use crate::runtime::Runtime;
 use crate::transport::{HttpTransport, ReqwestTransport};

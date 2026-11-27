@@ -3,7 +3,7 @@
 mod common;
 
 use common::{assert_rejected, assert_rejected_with, client, device_session, unique};
-use nakama_client::{Error, GameCenterCredentials, GrpcCode};
+use nakama_client::{Error, FacebookImport, GameCenterCredentials, GrpcCode};
 
 /// Unlike authenticate (500 DataLoss), Nakama 3.42's link answers an invalid
 /// Facebook Instant Game signature with 401 Unauthenticated.
@@ -91,7 +91,10 @@ async fn unlink_last_identity_is_rejected() {
 async fn link_apple_rejects_invalid_token() {
     let client = client();
     let session = device_session(&client).await;
-    assert_rejected(client.link_apple(&session, "invalid-apple-token").await);
+    let result = client
+        .link_apple(&session, "invalid-apple-token", false)
+        .await;
+    assert_rejected(result);
 }
 
 #[tokio::test]
@@ -99,7 +102,10 @@ async fn link_apple_rejects_invalid_token() {
 async fn link_google_rejects_invalid_token() {
     let client = client();
     let session = device_session(&client).await;
-    assert_rejected(client.link_google(&session, "invalid-google-token").await);
+    let result = client
+        .link_google(&session, "invalid-google-token", false)
+        .await;
+    assert_rejected(result);
 }
 
 #[tokio::test]
@@ -108,7 +114,11 @@ async fn link_facebook_rejects_invalid_token() {
     let client = client();
     let session = device_session(&client).await;
     let result = client
-        .link_facebook(&session, "invalid-facebook-token", true)
+        .link_facebook(
+            &session,
+            "invalid-facebook-token",
+            FacebookImport::default(),
+        )
         .await;
     assert_rejected(result);
 }

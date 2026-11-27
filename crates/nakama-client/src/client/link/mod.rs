@@ -2,9 +2,10 @@
 //! the account owned by a session.
 
 use super::Client;
+use super::auth_social::import_email;
 use super::refresh::bearer_call_unit;
 use crate::routes::{self, Route};
-use crate::{Error, GameCenterCredentials, Session, api};
+use crate::{Error, FacebookImport, GameCenterCredentials, Session, api};
 use serde::Serialize;
 use std::future::Future;
 
@@ -103,19 +104,24 @@ impl Client {
         self.send_link(&routes::UNLINK_EMAIL, Vec::new(), body, session)
     }
 
-    /// Links an Apple ID token to the account of `session`.
+    /// Links an Apple ID token to the account of `session`. With
+    /// `import_email`, the server stores the email from the token, if it has
+    /// one and the account has no email yet.
     ///
-    /// nakama-cpp: `linkApple`.
+    /// nakama-cpp: `linkApple`, which has no `import_email` and so always
+    /// imports the email.
     pub fn link_apple(
         &self,
         session: &Session,
         token: &str,
+        import_email: bool,
     ) -> impl Future<Output = Result<(), Error>> + Send + use<> {
         let body = api::AccountApple {
             token: token.to_owned(),
             ..Default::default()
         };
-        self.send_link(&routes::LINK_APPLE, Vec::new(), body, session)
+        let query = vec![self::import_email(import_email)];
+        self.send_link(&routes::LINK_APPLE, query, body, session)
     }
 
     /// Unlinks an Apple ID token from the account of `session`.
@@ -133,19 +139,24 @@ impl Client {
         self.send_link(&routes::UNLINK_APPLE, Vec::new(), body, session)
     }
 
-    /// Links a Google OAuth token to the account of `session`.
+    /// Links a Google OAuth token to the account of `session`. With
+    /// `import_email`, the server stores the email from Google, if it has one
+    /// and the account has no email yet.
     ///
-    /// nakama-cpp: `linkGoogle`.
+    /// nakama-cpp: `linkGoogle`, which has no `import_email` and so always
+    /// imports the email.
     pub fn link_google(
         &self,
         session: &Session,
         token: &str,
+        import_email: bool,
     ) -> impl Future<Output = Result<(), Error>> + Send + use<> {
         let body = api::AccountGoogle {
             token: token.to_owned(),
             ..Default::default()
         };
-        self.send_link(&routes::LINK_GOOGLE, Vec::new(), body, session)
+        let query = vec![self::import_email(import_email)];
+        self.send_link(&routes::LINK_GOOGLE, query, body, session)
     }
 
     /// Unlinks a Google OAuth token from the account of `session`.
@@ -163,20 +174,23 @@ impl Client {
         self.send_link(&routes::UNLINK_GOOGLE, Vec::new(), body, session)
     }
 
-    /// Links a Facebook OAuth token to the account of `session`. With `import_friends`, the server imports the user's Facebook friends (`sync=true`).
+    /// Links a Facebook OAuth token to the account of `session`. `import`
+    /// chooses whether the server imports the user's Facebook friends and
+    /// email.
     ///
-    /// nakama-cpp: `linkFacebook`.
+    /// nakama-cpp: `linkFacebook`, which has `importFriends` but no
+    /// `import_email`, and so always imports the email.
     pub fn link_facebook(
         &self,
         session: &Session,
         token: &str,
-        import_friends: bool,
+        import: FacebookImport,
     ) -> impl Future<Output = Result<(), Error>> + Send + use<> {
         let body = api::AccountFacebook {
             token: token.to_owned(),
             ..Default::default()
         };
-        let query = vec![("sync", import_friends.to_string())];
+        let query = import.into_query().to_vec();
         self.send_link(&routes::LINK_FACEBOOK, query, body, session)
     }
 

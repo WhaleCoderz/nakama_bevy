@@ -3,7 +3,9 @@
 mod common;
 
 use common::{assert_rejected, assert_rejected_with, client, unique};
-use nakama_client::{AuthOptions, Client, ClientConfig, Error, GameCenterCredentials, GrpcCode};
+use nakama_client::{
+    AuthOptions, Client, ClientConfig, Error, FacebookImport, GameCenterCredentials, GrpcCode,
+};
 
 #[tokio::test]
 #[ignore = "needs Nakama server: cargo xtask itest"]
@@ -123,7 +125,7 @@ async fn username_roundtrip_non_ascii() {
 #[ignore = "needs Nakama server: cargo xtask itest"]
 async fn authenticate_apple_rejects_invalid_token() {
     let result = client()
-        .authenticate_apple("invalid-apple-token", AuthOptions::default())
+        .authenticate_apple("invalid-apple-token", false, AuthOptions::default())
         .await;
     assert_rejected(result);
 }
@@ -132,7 +134,7 @@ async fn authenticate_apple_rejects_invalid_token() {
 #[ignore = "needs Nakama server: cargo xtask itest"]
 async fn authenticate_google_rejects_invalid_token() {
     let result = client()
-        .authenticate_google("invalid-google-token", AuthOptions::default())
+        .authenticate_google("invalid-google-token", false, AuthOptions::default())
         .await;
     assert_rejected(result);
 }
@@ -141,7 +143,11 @@ async fn authenticate_google_rejects_invalid_token() {
 #[ignore = "needs Nakama server: cargo xtask itest"]
 async fn authenticate_facebook_rejects_invalid_token() {
     let result = client()
-        .authenticate_facebook("invalid-facebook-token", true, AuthOptions::default())
+        .authenticate_facebook(
+            "invalid-facebook-token",
+            FacebookImport::default(),
+            AuthOptions::default(),
+        )
         .await;
     assert_rejected(result);
 }
