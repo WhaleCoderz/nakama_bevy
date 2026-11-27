@@ -3,3 +3,5 @@ Cargo.lock.bak
 *.swp
 .DS_Store
 .superpowers/
+.codegraph/
+.claude/settings.local.json
