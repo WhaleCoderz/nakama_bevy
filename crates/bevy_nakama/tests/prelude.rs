@@ -23,6 +23,6 @@ fn prelude_and_reexport_cover_common_client_types() {
             ..
         }
     ));
-    assert!(creds.player_id.is_empty() && import.friends && update.username.is_none());
+    assert!(creds.player_id.is_empty() && import.email && update.username.is_none());
     assert!(payload.fields.is_empty());
 }

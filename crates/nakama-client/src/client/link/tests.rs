@@ -207,12 +207,8 @@ async fn unlink_google_builds_request() {
 #[tokio::test]
 async fn link_facebook_builds_request() {
     let (fake, s) = (fake(), session());
-    let import = FacebookImport {
-        friends: false,
-        email: true,
-    };
     client(&fake)
-        .link_facebook(&s, "fake-token", import)
+        .link_facebook(&s, "fake-token", FacebookImport::default())
         .await
         .unwrap();
     let path = "/v2/account/link/facebook";
