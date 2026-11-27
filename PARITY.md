@@ -73,7 +73,7 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | RpcFunc | REST | rpc |  |  | todo |
 | SessionLogout | REST | sessionLogout | `Client::session_logout` | `tests/account.rs::logout_invalidates_refresh` | done |
 | SessionRefresh | REST | authenticateRefresh | `Client::session_refresh` | `tests/account.rs::refresh_returns_new_token` | done |
-| Unlink | REST | — | `Client::unlink` | `tests/link.rs::unlink_rejects_unconfigured_provider` | done |
+| Unlink | REST | — | `Client::unlink` | `tests/link.rs::unlink_rejects_unconfigured_provider`, `src/client/link/tests.rs::unlink_builds_request` | done |
 | UnlinkApple | REST | unlinkApple | `Client::unlink_apple` | `tests/link.rs::unlink_apple_rejects_invalid_token` | done |
 | UnlinkCustom | REST | unlinkCustom | `Client::unlink_custom` | `tests/link.rs::link_and_unlink_custom_roundtrip` | done |
 | UnlinkDevice | REST | unlinkDevice | `Client::unlink_device` | `tests/link.rs::link_second_device_then_unlink` | done |

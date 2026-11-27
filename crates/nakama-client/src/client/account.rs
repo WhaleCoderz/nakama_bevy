@@ -44,6 +44,8 @@ impl Client {
     /// game log out after idling past the token's lifetime. The body carries
     /// the tokens in use after any refresh.
     ///
+    /// If the session is about to expire, it is refreshed first, so `session_refreshed` receivers get the new tokens right before they are revoked; do not persist tokens from that broadcast after calling this method.
+    ///
     /// [`Error::SessionExpired`] means the refresh token has expired too, so
     /// the session cannot be renewed: treat it as already logged out.
     ///

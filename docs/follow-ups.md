@@ -2,14 +2,6 @@
 
 Open items from the reviews of PRs #1 and #2 (phases 1 and 2). They live here until they are filed as GitHub issues. Remove an item when it ships or moves to an issue.
 
-## Phase 3 (realtime)
-
-- The `session_logout` rustdoc should say that an expiring token triggers a `SessionRefreshed` broadcast just before the logout. A game that saves tokens on that message would save tokens that are revoked a moment later.
-- `tests/link.rs::unlink_rejects_unconfigured_provider` pins 403/7, which is probably Nakama's catch-all answer. Strengthen it, or also cite the unit test `unlink_builds_request` in the `PARITY.md` row.
-- `bevy_nakama`:
-  - document that the plugin needs `TaskPoolPlugin`, because it uses `IoTaskPool`;
-  - consider a public `SystemSet` so games can order their systems against the bridge.
-
 ## Phase 4 (social and data, REST RPC)
 
 - `xtask/src/routes_gen.rs` maps `RpcFunc` to Bearer auth even when it is called with an `http_key`. Revisit this when porting REST RPC.
