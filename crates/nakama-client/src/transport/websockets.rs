@@ -29,26 +29,43 @@ impl SocketTransport for WebSocketsTransport {
 /// `connect` dials only the first address, so a refused `::1` would hide a
 /// server listening on 127.0.0.1.
 async fn open(request: ConnectRequest) -> Result<(FrameSink, FrameStream), Error> {
-    let (host, port) = host_and_port(&request.url)?;
-    let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), port))
+    let target = target(&request.url)?;
+    let addrs: Vec<SocketAddr> = tokio::net::lookup_host((target.host.as_str(), target.port))
         .await
         .map_err(|_| map_error(tokio_websockets::Error::CannotResolveHost))?
         .collect();
-    open_on(&addrs, &host, request).await
+    open_on(&addrs, &target, request).await
 }
 
-/// The host and port to dial, read as tokio-websockets reads them: IPv6
-/// without brackets, and the scheme's port by default. Errors never quote
-/// the URL.
-fn host_and_port(url: &str) -> Result<(String, u16), Error> {
+/// Where a socket URL points.
+#[derive(Debug, PartialEq, Eq)]
+struct Target {
+    host: String,
+    port: u16,
+    /// Whether the scheme is `wss`, in any case. tokio-websockets never
+    /// checks the scheme, so this alone decides whether the token travels
+    /// over TLS.
+    tls: bool,
+}
+
+/// Reads a socket URL as tokio-websockets reads it: IPv6 without brackets,
+/// and the scheme's port by default. The scheme is parsed, so it is
+/// lower-cased, and only `ws` and `wss` pass. Errors never quote the URL.
+fn target(url: &str) -> Result<Target, Error> {
     let url = url::Url::parse(url).map_err(|_| invalid_url())?;
-    if !matches!(url.scheme(), "ws" | "wss") {
-        return Err(map_error(tokio_websockets::Error::UnsupportedScheme));
-    }
+    let tls = match url.scheme() {
+        "ws" => false,
+        "wss" => true,
+        _ => return Err(map_error(tokio_websockets::Error::UnsupportedScheme)),
+    };
     let host = url.host_str().ok_or_else(invalid_url)?;
     let host = host.trim_start_matches('[').trim_end_matches(']');
     let port = url.port_or_known_default().ok_or_else(invalid_url)?;
-    Ok((host.to_owned(), port))
+    Ok(Target {
+        host: host.to_owned(),
+        port,
+        tls,
+    })
 }
 
 fn invalid_url() -> Error {
@@ -57,14 +74,14 @@ fn invalid_url() -> Error {
 
 /// Opens the connection over the first of `addrs` to accept a TCP
 /// connection, raced as [`dial::connect`] does: when none does, the error
-/// is the one from the attempt that failed last. `host` names the server
-/// for TLS.
+/// is the one from the attempt that failed last. `target` says whether to
+/// use TLS and names the server for it.
 async fn open_on(
     addrs: &[SocketAddr],
-    host: &str,
+    target: &Target,
     request: ConnectRequest,
 ) -> Result<(FrameSink, FrameStream), Error> {
-    let connector = if request.url.starts_with("wss://") {
+    let connector = if target.tls {
         let tls = match request.tls {
             Some(tls) => tls,
             None => Arc::new(crate::tls::client_config()?),
@@ -81,7 +98,7 @@ async fn open_on(
     let tcp = dial::connect(addrs)
         .await
         .map_err(|error| map_error(error.into()))?;
-    let stream = connector.wrap(host, tcp).await.map_err(map_error)?;
+    let stream = connector.wrap(&target.host, tcp).await.map_err(map_error)?;
     let (socket, _) = builder.connect_on(stream).await.map_err(map_error)?;
     let (sink, stream) = socket.split();
     let sink = sink
