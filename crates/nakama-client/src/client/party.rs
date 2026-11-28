@@ -19,8 +19,13 @@ impl Client {
     ///   closed ones, and `None` both.
     /// - `query`: a Bluge query over the party's label JSON, such as
     ///   `+label.mode:duo`; `None` lists every party.
-    /// - `cursor`: the `cursor` of an earlier page. Reuse it with the same
-    ///   `limit`, `open` and `query` it came from.
+    /// - `cursor`: the `cursor` of an earlier page, passed back unchanged.
+    ///
+    /// **A cursor must only be reused with exactly the same `limit`, `open`
+    /// and `query` as the call that returned it**, so keep the cursor and
+    /// all three filters together. Nakama 3.42 does not validate this, and a
+    /// mismatched or altered cursor can fail the request or disrupt the
+    /// server.
     ///
     /// nakama-cpp has no counterpart.
     pub fn list_parties(

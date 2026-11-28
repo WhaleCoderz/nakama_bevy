@@ -4,7 +4,8 @@
 //! [`Socket::request`] and unwraps the typed reply. Party ids have the form
 //! `{uuid}.{node}`; treat them as opaque. Party errors arrive as
 //! [`Error::Realtime`] with `BadInput` and the server's text, for example
-//! `party full`. The server's text never carries a label or party data.
+//! `party full`. The server's text can quote part of an invalid label, but
+//! it never carries party data.
 //!
 //! [`Error::Realtime`]: crate::Error::Realtime
 
@@ -56,10 +57,13 @@ impl Socket {
     ///
     /// The future resolves before the party's snapshot arrives. For an open
     /// party the snapshot follows as [`RealtimeEvent::Party`]; for a closed
-    /// one the leader must accept the join first. Any membership change
-    /// cancels the party's matchmaker tickets. `party_id` is opaque. Joining a
-    /// full party fails with `Error joining party: party full`; failures
-    /// arrive as [`Error::Realtime`] with `BadInput`.
+    /// one the leader must accept the join first. Other members' party data
+    /// and presence events can arrive before the snapshot, so a game that
+    /// builds its party state from the snapshot must buffer or tolerate
+    /// them. Any membership change cancels the party's matchmaker tickets.
+    /// `party_id` is opaque. Joining a full party fails with `Error joining
+    /// party: party full`; failures arrive as [`Error::Realtime`] with
+    /// `BadInput`.
     ///
     /// Counterpart of nakama-cpp `NRtClientInterface::joinParty`.
     ///

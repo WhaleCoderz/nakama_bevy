@@ -60,6 +60,8 @@ pub enum RealtimeEvent {
     /// The user joined a party; this is its snapshot.
     ///
     /// The snapshot omits `hidden` and `label`, which the server leaves out.
+    /// The party's [`RealtimeEvent::PartyData`] and
+    /// [`RealtimeEvent::PartyPresence`] events can arrive before it.
     Party(realtime::Party),
     /// The leader closed a party the user is in, or removed the user from it.
     PartyClose(realtime::PartyClose),
@@ -73,7 +75,15 @@ pub enum RealtimeEvent {
     PartyLeader(realtime::PartyLeader),
     /// Users asked to join a closed party the user leads.
     PartyJoinRequest(realtime::PartyJoinRequest),
-    /// The party started matchmaking; this is the ticket that cancels it.
+    /// The leader started matchmaking for a party the user is in.
+    ///
+    /// Only the members other than the leader receive this event; the leader
+    /// gets the ticket as the reply to [`Socket::add_matchmaker_party`].
+    /// Only the leader can cancel the ticket, with
+    /// [`Socket::remove_matchmaker_party`].
+    ///
+    /// [`Socket::add_matchmaker_party`]: super::Socket::add_matchmaker_party
+    /// [`Socket::remove_matchmaker_party`]: super::Socket::remove_matchmaker_party
     PartyMatchmakerTicket(realtime::PartyMatchmakerTicket),
 }
 

@@ -145,6 +145,53 @@ async fn add_ticket(socket: &Socket, party_id: &str, count: i32) -> PartyMatchma
         .expect("add_matchmaker_party failed")
 }
 
+/// Adds `party_id` to the matchmaker for exactly two players in `room`. The
+/// query matches only tickets with the same `room` property: the server does
+/// not check matches both ways by default, so a `*` query would take other
+/// test binaries' two-player tickets.
+async fn add_room_ticket(socket: &Socket, party_id: &str, room: &str) -> PartyMatchmakerTicket {
+    let properties = HashMap::from([("room".to_owned(), room.to_owned())]);
+    let query = format!("+properties.room:{room}");
+    socket
+        .add_matchmaker_party(party_id, 2, 2, &query, properties, HashMap::new(), None)
+        .await
+        .expect("add_matchmaker_party failed")
+}
+
+/// Polls `list_parties(Some(limit), Some(true), Some(query), None)` as
+/// `member` until `done` accepts a page, for up to [`INDEX_DEADLINE`], and
+/// returns that page.
+async fn poll_parties(
+    member: &Member,
+    limit: i32,
+    query: &str,
+    done: impl Fn(&api::PartyList) -> bool,
+) -> api::PartyList {
+    let deadline = Instant::now() + INDEX_DEADLINE;
+    loop {
+        let list = member
+            .client
+            .list_parties(&member.session, Some(limit), Some(true), Some(query), None)
+            .await
+            .unwrap();
+        if done(&list) {
+            return list;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "not listed in {INDEX_DEADLINE:?}"
+        );
+        tokio::time::sleep(POLL).await;
+    }
+}
+
+/// A label `{"tag":"<unique>"}` and the query that matches only it. Bluge
+/// reads `-` as an operator, so the tag has none.
+fn tagged_label() -> (String, String) {
+    let tag = unique("tag").replace('-', "");
+    (format!(r#"{{"tag":"{tag}"}}"#), format!("+label.tag:{tag}"))
+}
+
 /// A leads a new open party of two and B joined it. Returns them with the
 /// party and B's presence as A received it.
 async fn party_of_two(protocol: Protocol) -> (Member, Member, Party, UserPresence) {
@@ -437,10 +484,11 @@ async fn two_parties_are_matched() {
         (c.user_id(), party_c.party_id.clone()),
     ];
     expected.sort();
+    let room = unique("room").replace('-', "");
 
     let (ticket_a, ticket_c) = tokio::join!(
-        add_ticket(&a.socket, &party_a.party_id, 2),
-        add_ticket(&c.socket, &party_c.party_id, 2),
+        add_room_ticket(&a.socket, &party_a.party_id, &room),
+        add_room_ticket(&c.socket, &party_c.party_id, &room),
     );
 
     let (matched_a, matched_c) = tokio::join!(a.matched(), c.matched());
@@ -499,10 +547,7 @@ async fn leave_party_when_not_a_member_still_acks() {
 #[ignore = "needs Nakama server: cargo xtask itest"]
 async fn list_parties_finds_open_by_label_and_never_hidden() {
     let a = member(Protocol::Protobuf).await;
-    // Bluge reads `-` as an operator, so the tag has none.
-    let tag = unique("tag").replace('-', "");
-    let label = format!(r#"{{"tag":"{tag}"}}"#);
-    let query = format!("+label.tag:{tag}");
+    let (label, query) = tagged_label();
     // Created first, so the index holds it once it holds the open one. Only
     // `update_party` rejects a hidden party with a label; creating one works.
     let hidden = a.socket.create_party(true, 2, &label, true).await.unwrap();
@@ -510,24 +555,12 @@ async fn list_parties_finds_open_by_label_and_never_hidden() {
     assert_eq!(hidden.label, label);
     let open = a.socket.create_party(true, 2, &label, false).await.unwrap();
 
-    let deadline = Instant::now() + INDEX_DEADLINE;
-    let listed = loop {
-        let list = a
-            .client
-            .list_parties(&a.session, Some(10), Some(true), Some(&query), None)
-            .await
-            .unwrap();
+    let listed = poll_parties(&a, 10, &query, |list| {
         let ids: Vec<&str> = list.parties.iter().map(|p| &*p.party_id).collect();
         assert!(!ids.contains(&hidden.party_id.as_str()), "listed {ids:?}");
-        if !ids.is_empty() {
-            break list;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "not listed in {INDEX_DEADLINE:?}"
-        );
-        tokio::time::sleep(POLL).await;
-    };
+        !ids.is_empty()
+    })
+    .await;
 
     let expected = api::Party {
         party_id: open.party_id,
@@ -538,6 +571,39 @@ async fn list_parties_finds_open_by_label_and_never_hidden() {
     };
     assert_eq!(listed.parties, [expected]);
     assert_eq!(listed.cursor, "");
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn list_parties_cursor_pages_only_with_its_own_filters() {
+    let a = member(Protocol::Protobuf).await;
+    let (label, query) = tagged_label();
+    let first = a.socket.create_party(true, 2, &label, false).await.unwrap();
+    let second = a.socket.create_party(true, 2, &label, false).await.unwrap();
+    // A cursor appears once both parties are indexed.
+    let page = poll_parties(&a, 1, &query, |list| !list.cursor.is_empty()).await;
+    let next_page = |query: &str| {
+        let cursor = Some(page.cursor.as_str());
+        a.client
+            .list_parties(&a.session, Some(1), Some(true), Some(query), cursor)
+    };
+
+    let next = next_page(&query).await.unwrap();
+
+    let mut listed: Vec<&str> = page
+        .parties
+        .iter()
+        .chain(&next.parties)
+        .map(|p| &*p.party_id)
+        .collect();
+    listed.sort_unstable();
+    let mut expected = [first.party_id.as_str(), second.party_id.as_str()];
+    expected.sort_unstable();
+    assert_eq!(listed, expected);
+    assert_eq!(next.cursor, "");
+    // The cursor's own `limit` and `open`, with another query.
+    let other = next_page("+label.tag:other").await;
+    assert_api_error_message(other, 500, GrpcCode::Internal, "Error listing matches.");
 }
 
 #[tokio::test]
