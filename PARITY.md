@@ -26,7 +26,7 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | DeleteFriends | REST | deleteFriends | `Client::delete_friends` | `tests/friends.rs::block_then_delete` | done |
 | DeleteGroup | REST | deleteGroup | `Client::delete_group` | `tests/groups.rs::delete_group_removes_it` | done |
 | DeleteLeaderboardRecord | REST | deleteLeaderboardRecord |  |  | todo |
-| DeleteNotifications | REST | deleteNotifications |  |  | todo |
+| DeleteNotifications | REST | deleteNotifications | `Client::delete_notifications` | `tests/notifications.rs::delete_removes_it` | done |
 | DeleteStorageObjects | REST | deleteStorageObjects |  |  | todo |
 | DeleteTournamentRecord | REST | — |  |  | todo |
 | DemoteGroupUsers | REST | demoteGroupUsers | `Client::demote_group_users` | `tests/group_members.rs::promote_and_demote_move_one_step` | done |
@@ -60,7 +60,7 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | ListLeaderboardRecords | REST | listLeaderboardRecords |  |  | todo |
 | ListLeaderboardRecordsAroundOwner | REST | listLeaderboardRecordsAroundOwner |  |  | todo |
 | ListMatches | REST | listMatches |  |  | todo |
-| ListNotifications | REST | listNotifications |  |  | todo |
+| ListNotifications | REST | listNotifications | `Client::list_notifications` | `tests/notifications.rs::friend_request_leaves_a_stored_notification` | done |
 | ListParties | REST | — | `Client::list_parties` | `tests/realtime_party.rs::list_parties_finds_open_by_label_and_never_hidden`, `tests/realtime_party.rs::list_parties_limit_out_of_range_is_invalid`, `tests/realtime_party.rs::list_parties_cursor_pages_only_with_its_own_filters` | done |
 | ListStorageObjects | REST | listStorageObjects |  |  | todo |
 | ListSubscriptions | REST | — |  |  | todo |

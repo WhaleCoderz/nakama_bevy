@@ -8,6 +8,7 @@ mod friend;
 mod group;
 mod group_members;
 mod link;
+mod notification;
 mod party;
 mod refresh;
 mod request;
