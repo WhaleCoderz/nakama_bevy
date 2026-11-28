@@ -29,6 +29,7 @@ futures-core = "0.3"
 futures-sink = "0.3"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 tracing = "0.1"
+percent-encoding = "2"
 url = "2"
 webpki-roots = "1"
 

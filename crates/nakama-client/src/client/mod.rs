@@ -3,6 +3,7 @@
 mod account;
 mod auth;
 mod auth_social;
+mod chat;
 mod link;
 mod refresh;
 mod request;

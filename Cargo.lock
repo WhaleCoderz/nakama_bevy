@@ -2544,6 +2544,7 @@ dependencies = [
  "nakama-client",
  "pbjson",
  "pbjson-types",
+ "percent-encoding",
  "prost",
  "reqwest",
  "rustls",

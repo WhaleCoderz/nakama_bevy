@@ -6,6 +6,7 @@ use crate::transport::{HttpRequest, HttpResponse};
 use crate::{ClientConfig, Error, GrpcCode};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use url::Url;
@@ -23,7 +24,19 @@ pub(crate) async fn call<B: Serialize, T: DeserializeOwned>(
     body: Option<&B>,
     bearer: Option<&str>,
 ) -> Result<T, Error> {
-    let body = execute(inner, route, query, body, bearer).await?;
+    call_at(inner, route, route.path, query, body, bearer).await
+}
+
+/// Like [`call`], with `path` (from [`expand_path`]) in place of the route's.
+pub(crate) async fn call_at<B: Serialize, T: DeserializeOwned>(
+    inner: &Inner,
+    route: &Route,
+    path: &str,
+    query: &[(&str, String)],
+    body: Option<&B>,
+    bearer: Option<&str>,
+) -> Result<T, Error> {
+    let body = execute(inner, route, path, query, body, bearer).await?;
     serde_json::from_slice(&body).map_err(|e| Error::Decode(e.to_string()))
 }
 
@@ -35,13 +48,55 @@ pub(crate) async fn call_unit<B: Serialize>(
     body: Option<&B>,
     bearer: Option<&str>,
 ) -> Result<(), Error> {
-    execute(inner, route, query, body, bearer).await.map(drop)
+    execute(inner, route, route.path, query, body, bearer)
+        .await
+        .map(drop)
+}
+
+/// Every byte outside RFC 3986 unreserved (`A-Z a-z 0-9 - . _ ~`).
+const PATH_VALUE: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
+
+/// Replaces each `{name}` in a route's path template with its percent-encoded
+/// value from `params`. A placeholder without a value, or a value without a
+/// placeholder, is [`Error::Internal`]: it is a bug in the caller.
+pub(crate) fn expand_path(template: &str, params: &[(&str, &str)]) -> Result<String, Error> {
+    let mut path = String::with_capacity(template.len());
+    let mut used = vec![false; params.len()];
+    let mut rest = template;
+    while let Some(start) = rest.find('{') {
+        let (before, tail) = rest.split_at(start);
+        let end = tail
+            .find('}')
+            .ok_or_else(|| Error::Internal(format!("unclosed placeholder in {template}")))?;
+        let name = &tail[1..end];
+        let index = params
+            .iter()
+            .position(|(key, _)| *key == name)
+            .ok_or_else(|| Error::Internal(format!("no value for {{{name}}} in {template}")))?;
+        used[index] = true;
+        path.push_str(before);
+        path.extend(utf8_percent_encode(params[index].1, PATH_VALUE));
+        rest = &tail[end + 1..];
+    }
+    path.push_str(rest);
+    match used.iter().position(|used| !used) {
+        Some(index) => Err(Error::Internal(format!(
+            "{} is not a placeholder of {template}",
+            params[index].0
+        ))),
+        None => Ok(path),
+    }
 }
 
 /// Builds and sends the request; returns the body of a 2xx response.
 async fn execute<B: Serialize>(
     inner: &Inner,
     route: &Route,
+    path: &str,
     query: &[(&str, String)],
     body: Option<&B>,
     bearer: Option<&str>,
@@ -60,7 +115,7 @@ async fn execute<B: Serialize>(
     }
     let request = HttpRequest {
         method: route.method,
-        url: build_url(config, route.path, query)?,
+        url: build_url(config, path, query)?,
         headers,
         body,
         timeout: config.timeout,
@@ -222,5 +277,28 @@ mod tests {
         };
         let result = build_url(&config, "/healthcheck", &[]);
         assert!(matches!(result, Err(Error::Transport(_))), "got {result:?}");
+    }
+
+    #[test]
+    fn expand_path_encodes_each_value() {
+        let path = expand_path("/v2/channel/{channelId}", &[("channelId", "2...my room/é")]);
+        assert_eq!(path, Ok("/v2/channel/2...my%20room%2F%C3%A9".to_owned()));
+    }
+
+    #[test]
+    fn expand_path_keeps_unreserved_bytes() {
+        let path = expand_path("/v2/x/{a}/{b}", &[("a", "2...lobby"), ("b", "a-b_c~d")]);
+        assert_eq!(path, Ok("/v2/x/2...lobby/a-b_c~d".to_owned()));
+    }
+
+    #[test]
+    fn expand_path_rejects_a_missing_or_extra_param() {
+        let missing = expand_path("/v2/rpc/{id}", &[]);
+        assert!(
+            matches!(missing, Err(Error::Internal(_))),
+            "got {missing:?}"
+        );
+        let extra = expand_path("/v2/account", &[("id", "x")]);
+        assert!(matches!(extra, Err(Error::Internal(_))), "got {extra:?}");
     }
 }

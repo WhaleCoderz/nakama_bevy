@@ -52,7 +52,7 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | LinkGameCenter | REST | linkGameCenter | `Client::link_game_center` | `tests/link.rs::link_game_center_rejects_invalid_token` | done |
 | LinkGoogle | REST | linkGoogle | `Client::link_google` | `tests/link.rs::link_google_rejects_invalid_token` | done |
 | LinkSteam | REST | linkSteam | `Client::link_steam` | `tests/link.rs::link_steam_rejects_invalid_token` | done |
-| ListChannelMessages | REST | listChannelMessages |  |  | todo |
+| ListChannelMessages | REST | listChannelMessages | `Client::list_channel_messages` | `src/client/chat.rs::tests::list_channel_messages_sends_path_and_query` | done |
 | ListFriends | REST | listFriends |  |  | todo |
 | ListFriendsOfFriends | REST | — |  |  | todo |
 | ListGroupUsers | REST | listGroupUsers |  |  | todo |
