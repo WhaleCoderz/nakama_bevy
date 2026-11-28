@@ -6,6 +6,14 @@ Open items from the reviews of PRs #1 and #2 (phases 1 and 2) and of phase 3a (t
 
 - `xtask/src/routes_gen.rs` maps `RpcFunc` to Bearer auth even when it is called with an `http_key`. Revisit this when porting REST RPC.
 
+## Phase 4a leftovers (friends, groups, notifications)
+
+- Nakama 3.42 `ListFriendsOfFriends` cursor paging skips the entries of every referrer except the cursor's. It is a server defect (v3.42.0 `server/core_friend.go:384`). Warn about it in the client rustdoc and suggest one page with a limit up to 100. Draft an upstream issue for the maintainer to file.
+- Nakama 3.42 `ListGroups` with both `open` and `lang_tag` set orders by `(state, edge_count, lang_tag, id) DESC`, but its cursor compares a differently ordered tuple ascending (v3.42.0 `server/core_group.go:1745-1762`). Paging that filter combination can skip or repeat groups. It is a server defect. Add a rustdoc warning and draft an upstream issue.
+- `list_group_users` takes the proto's typed `State` enum, which stops at 3 (join request). The 3.42 server also accepts `state=4` and then lists banned users, which the typed filter cannot express. Decide before 1.0 whether to expose it.
+- `create_group` with a `lang_tag` longer than about 25 characters gets a 500 from the server. The limit is not pinned or documented.
+- The codegen wrapper mapping (`xtask/src/codegen.rs`) has a comment about the 64-bit wrappers' JSON form only. `BytesValue` and string-encoded numbers also differ from proto3 JSON, and no guard would catch a proto bump that starts using one in a JSON body. Consider an xtask check or a golden-bytes protobuf test, since today only the live itest would catch a wire change.
+
 ## Phase 4b (purchases)
 
 - Decoding ignores unknown enum values and maps them to variant 0. For `StoreProvider`, variant 0 is `APPLE_APP_STORE`, a real store. Purchase validation must not trust a defaulted store value.
