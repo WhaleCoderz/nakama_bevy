@@ -228,9 +228,29 @@ async fn empty_input_is_pinned() {
     assert!(friends(&client, &a, None).await.is_empty());
 }
 
+/// A well-formed random (version 4) UUID that belongs to no user.
+fn random_uuid() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let state = std::collections::hash_map::RandomState::new();
+    let word = |salt: u64| {
+        let mut hasher = state.build_hasher();
+        hasher.write_u64(salt);
+        hasher.finish()
+    };
+    let hex = format!("{:016x}{:016x}", word(1), word(2));
+    format!(
+        "{}-{}-4{}-8{}-{}",
+        &hex[0..8],
+        &hex[8..12],
+        &hex[13..16],
+        &hex[17..20],
+        &hex[20..32]
+    )
+}
+
 #[tokio::test]
 #[ignore = "needs Nakama server: cargo xtask itest"]
-async fn add_friends_rejects_self_and_unknown_ids() {
+async fn add_friends_rejects_self_and_malformed_ids() {
     let client = client();
     let a = device_session(&client).await;
 
@@ -238,14 +258,38 @@ async fn add_friends_rejects_self_and_unknown_ids() {
     let message = "Cannot add self as friend.";
     assert_api_error_message(result, 400, GrpcCode::InvalidArgument, message);
 
-    let unknown = "00000000-0000-0000-0000-000000000000";
-    let result = client.add_friends(&a, &[unknown], &[], None).await;
-    let message = format!("Invalid user ID '{unknown}'.");
+    let nil = "00000000-0000-0000-0000-000000000000";
+    let result = client.add_friends(&a, &[nil], &[], None).await;
+    let message = format!("Invalid user ID '{nil}'.");
     assert_api_error_message(result, 400, GrpcCode::InvalidArgument, &message);
 
     let result = client.add_friends(&a, &["not-an-id"], &[], None).await;
     let message = "Invalid user ID 'not-an-id'.";
     assert_api_error_message(result, 400, GrpcCode::InvalidArgument, message);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn unknown_targets_are_pinned() {
+    let client = client();
+    let a = device_session(&client).await;
+    let id = random_uuid();
+    let name = unique("nobody");
+
+    // A well-formed id of no user is accepted and ignored.
+    client.add_friends(&a, &[&id], &[], None).await.unwrap();
+    client.block_friends(&a, &[&id], &[]).await.unwrap();
+    client.delete_friends(&a, &[&id], &[]).await.unwrap();
+    assert!(friends(&client, &a, None).await.is_empty());
+
+    // Only unknown usernames: add and block are rejected, delete is not.
+    let message = "No valid ID or username was provided.";
+    let result = client.add_friends(&a, &[], &[&name], None).await;
+    assert_api_error_message(result, 400, GrpcCode::InvalidArgument, message);
+    let result = client.block_friends(&a, &[], &[&name]).await;
+    assert_api_error_message(result, 400, GrpcCode::InvalidArgument, message);
+    client.delete_friends(&a, &[], &[&name]).await.unwrap();
+    assert!(friends(&client, &a, None).await.is_empty());
 }
 
 #[tokio::test]

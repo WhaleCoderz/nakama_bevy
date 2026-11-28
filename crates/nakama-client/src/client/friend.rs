@@ -66,8 +66,11 @@ impl Client {
     ///   and the caller's list does not change. A caller who blocked the user
     ///   and adds them keeps them `Blocked`.
     /// - Adding oneself gets 400 `InvalidArgument` "Cannot add self as
-    ///   friend."; an unknown or malformed id gets 400 `InvalidArgument`
-    ///   "Invalid user ID '...'.".
+    ///   friend."; a malformed id or the nil UUID gets 400 `InvalidArgument`
+    ///   "Invalid user ID '...'.". A well-formed id that belongs to no user
+    ///   is accepted and ignored, so success does not prove the user exists.
+    ///   A request whose only targets are unknown usernames gets 400
+    ///   `InvalidArgument` "No valid ID or username was provided.".
     /// - A request that names nobody is accepted and does nothing.
     ///
     /// nakama-cpp: `addFriends` (which has no `metadata`).
@@ -88,7 +91,10 @@ impl Client {
     /// Blocks users by user id and by username.
     ///
     /// Empty slices send no query key; a request that names nobody is
-    /// accepted and does nothing. The caller lists the user as `Blocked`,
+    /// accepted and does nothing. As with [`Client::add_friends`], a malformed
+    /// or nil id gets 400 "Invalid user ID", a well-formed id of no user is
+    /// accepted and ignored, and only unknown usernames get 400 "No valid ID
+    /// or username was provided.". The caller lists the user as `Blocked`,
     /// and the blocked user loses the relationship: the caller disappears
     /// from the user's list. The blocked user's later adds are accepted and
     /// change nothing.
@@ -108,7 +114,10 @@ impl Client {
     ///
     /// Empty slices send no query key; a request that names nobody is
     /// accepted and does nothing. Deleting a user who is not in the list is
-    /// accepted too. Deleting a `Blocked` user removes the entry.
+    /// accepted too, including a well-formed id of no user and unknown
+    /// usernames (unlike add and block, which reject only unknown usernames
+    /// with 400). A malformed or nil id gets 400 "Invalid user ID".
+    /// Deleting a `Blocked` user removes the entry.
     ///
     /// nakama-cpp: `deleteFriends`.
     pub fn delete_friends(
