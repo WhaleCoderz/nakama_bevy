@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use crate::server::with_server;
 
 const EXAMPLE_TIMEOUT: Duration = Duration::from_secs(60);
-const EXAMPLES: [&str; 2] = ["login", "realtime_match"];
+const EXAMPLES: [&str; 3] = ["login", "realtime_match", "realtime_chat"];
 const EXAMPLE_POLL: Duration = Duration::from_millis(100);
 
 /// Waits for `child`, killing it if it outlives `timeout`.

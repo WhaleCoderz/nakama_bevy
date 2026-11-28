@@ -5,7 +5,6 @@ Open items from the reviews of PRs #1 and #2 (phases 1 and 2) and of phase 3a (t
 ## Phase 3b (chat, parties, streams)
 
 - Redact party join tokens in `Debug`, as phase 3a did for the matchmaker and match-join tokens.
-- Make the `realtime_match` example call `disconnect()` before `AppExit`, so the close frame does not race process exit.
 - Fix the `SocketTransport` close-contract rustdoc (`transport/socket.rs`). The stream half is dropped before the driver calls `poll_close` on the sink, not after.
 - Declare `tokio = "1.47"` in `nakama-client`'s dev-dependencies. The driver tests use `poll_proceed`, which arrived in 1.47.
 - `tests/account.rs::delete_account_then_get_account_fails` once got 401 instead of 404 under `cargo xtask itest`. Pin which status Nakama 3.42 returns right after an account is deleted.

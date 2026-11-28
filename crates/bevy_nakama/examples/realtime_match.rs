@@ -155,7 +155,7 @@ async fn run_player_two(client: Client, match_id: String) -> Result<(), Error> {
     loop {
         match events.recv().await {
             Ok(RealtimeEvent::MatchData(m)) if m.op_code == OP_HELLO && m.data == HELLO => {
-                return Ok(());
+                return socket.disconnect().await;
             }
             Ok(_) | Err(RecvError::Lagged(_)) => {}
             Err(RecvError::Closed) => {
@@ -219,9 +219,28 @@ fn fail_on_socket_error(mut errors: MessageReader<SocketError>, mut exit: Messag
     }
 }
 
-fn finish_when_both_received(progress: Res<Progress>, mut exit: MessageWriter<AppExit>) {
-    if progress.one_received && progress.two_done {
-        exit.write(AppExit::Success);
+/// Once both sides got their hello, player one disconnects and the app exits
+/// when the close finishes, so the close frame never races process exit.
+fn finish_when_both_received(
+    progress: Res<Progress>,
+    socket: Res<NakamaSocket>,
+    mut commands: Commands,
+    mut started: Local<bool>,
+) {
+    if progress.one_received && progress.two_done && !*started {
+        *started = true;
+        commands
+            .spawn_nakama_task(socket.disconnect())
+            .observe(on_disconnected);
+    }
+}
+
+fn on_disconnected(done: On<NakamaTaskDone<()>>, mut exit: MessageWriter<AppExit>) {
+    match &done.result {
+        Ok(()) => {
+            exit.write(AppExit::Success);
+        }
+        Err(e) => fail(&mut exit, "disconnect failed", e),
     }
 }
 
