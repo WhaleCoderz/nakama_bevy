@@ -10,7 +10,7 @@ By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md). Report se
 
 ## Running the test server
 
-Integration tests need Docker. `cargo xtask itest` starts the Nakama test server in `tests/server/`, runs the ignored tests and the login example, and always tears the server down. See `tests/server/README.md` for details.
+Integration tests need Docker. `cargo xtask itest` starts the Nakama test server in `tests/server/`, runs the ignored tests and the `login`, `realtime_match` and `realtime_chat` examples, and always tears the server down. See `tests/server/README.md` for details.
 
 ## Commits
 

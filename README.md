@@ -69,7 +69,7 @@ On Android the OS store is reached through the JVM: the app must include that cr
 
 ## Testing
 
-`cargo xtask itest` starts a Nakama 3.42 server in Docker, runs the integration tests, the login example and the two-player [`realtime_match`](crates/bevy_nakama/examples/realtime_match.rs) example against it, then tears it down.
+`cargo xtask itest` starts a Nakama 3.42 server in Docker, runs the integration tests and the [`login`](crates/bevy_nakama/examples/login.rs), [`realtime_match`](crates/bevy_nakama/examples/realtime_match.rs) and [`realtime_chat`](crates/bevy_nakama/examples/realtime_chat.rs) examples against it, then tears it down.
 
 ## Contributing
 

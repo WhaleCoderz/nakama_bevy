@@ -24,8 +24,9 @@ Open items from the reviews of PRs #1 and #2 (phases 1 and 2) and of phase 3a (t
 - Add a contact method to `CODE_OF_CONDUCT.md`. Its placeholder reads `[maintainer: add a contact method before the first release]`.
 - Enable GitHub private vulnerability reporting, which `SECURITY.md` points to.
 - Write a README section on the realtime socket.
-- Decide on `#[non_exhaustive]` for `Frame` and `ConnectRequest`.
+- Decide on `#[non_exhaustive]` for `Frame`, `ConnectRequest` and `ChannelType`.
 - Decide whether to rename the Bevy `MatchmakerMatched` message so it matches its siblings' suffix style.
+- Consider a typed `list_parties` cursor that carries its own `limit`, `open` and `query`, so a mismatched reuse cannot happen through this crate.
 - Verify the socket's dial race on Windows and macOS.
 
 ## xtask (low priority)
@@ -36,3 +37,13 @@ Open items from the reviews of PRs #1 and #2 (phases 1 and 2) and of phase 3a (t
   - a `--` test filter drops every test;
   - `COMPOSE_FILE` is a relative path, so the command must run from the repository root.
 - `cargo xtask parity` should check that the test paths `PARITY.md` cites exist.
+
+## Phase 3b leftovers (low priority)
+
+- Consider `clippy::too_many_lines` with `too-many-lines-threshold = 50` in `clippy.toml`, to enforce the function-length rule mechanically.
+- Move `unexpected` and `message_name` out of `socket/matches.rs`, now that chat and party use them too.
+- `tests/socket_config.rs` `accept()` and `read()` have no timeout.
+- Live pins still missing:
+  - `count_multiple` sent live;
+  - chat history `limit` 0 and 101, and a cursor reused with the other `forward`;
+  - the `list_parties` default limit of 10.

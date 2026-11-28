@@ -27,6 +27,11 @@ impl Client {
     /// Only persisted messages are listed. Messages sent with
     /// `persistence: false` are never returned.
     ///
+    /// History returns each message's `content` as the server re-serialised
+    /// it: the JSON is normalised, so a sent `{"msg":"hi"}` comes back as
+    /// `{"msg": "hi"}`. Realtime events carry the bytes as sent. Compare
+    /// message ids, not content strings.
+    ///
     /// nakama-cpp: `listChannelMessages`.
     pub fn list_channel_messages(
         &self,

@@ -23,7 +23,7 @@ impl Client {
     ///
     /// **A cursor must only be reused with exactly the same `limit`, `open`
     /// and `query` as the call that returned it**, so keep the cursor and
-    /// all three filters together. Nakama 3.42 does not validate this, and a
+    /// all three filters together. Nakama 3.42 checks this only partly, and a
     /// mismatched or altered cursor can fail the request or disrupt the
     /// server.
     ///
