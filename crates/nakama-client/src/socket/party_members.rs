@@ -23,7 +23,11 @@ impl Socket {
     /// Makes `presence` the leader of the party `party_id`. Only the leader
     /// may.
     ///
-    /// Members receive [`RealtimeEvent::PartyLeader`]. `party_id` is opaque.
+    /// `presence` must carry the member's `user_id`, `session_id` and
+    /// `username`, as received in the party's presences; a presence missing
+    /// any of them fails with `Invalid presence`. Every member, the old
+    /// leader included, receives [`RealtimeEvent::PartyLeader`], and the old
+    /// leader loses the leader's rights at once. `party_id` is opaque.
     /// Failures arrive as [`Error::Realtime`] with `BadInput` and the server
     /// text, for example "party leader only".
     ///
@@ -44,11 +48,17 @@ impl Socket {
 
     /// Accepts the pending join request of `presence`. Only the leader may.
     ///
-    /// Any membership change cancels the party's matchmaker tickets.
-    /// `party_id` is opaque. Failures arrive as [`Error::Realtime`] with
-    /// `BadInput` and the server text, for example "party leader only".
+    /// `presence` must carry the requester's `user_id`, `session_id` and
+    /// `username`, as received in the join request; a presence missing any
+    /// of them fails with `Invalid presence`. The requester then receives
+    /// [`RealtimeEvent::Party`]. Any membership change cancels the party's
+    /// matchmaker tickets. `party_id` is opaque. Failures arrive as
+    /// [`Error::Realtime`] with `BadInput` and the server text, for example
+    /// "party leader only".
     ///
     /// Counterpart of nakama-cpp `NRtClientInterface::acceptPartyMember`.
+    ///
+    /// [`RealtimeEvent::Party`]: super::RealtimeEvent::Party
     pub fn accept_party_member(
         &self,
         party_id: &str,
@@ -64,16 +74,23 @@ impl Socket {
     /// Kicks the member `presence`, or rejects its pending join request. Only
     /// the leader may.
     ///
-    /// Rejecting a pending request is silent: the requester gets no event.
-    /// Their [`Socket::join_party`] already resolved to `()`, so they never
-    /// see a [`RealtimeEvent::Party`]. Any membership change cancels the
-    /// party's matchmaker tickets. `party_id` is opaque. Failures arrive as
+    /// `presence` must carry the user's `user_id`, `session_id` and
+    /// `username`, as received in the party's presences or the join request;
+    /// a presence missing any of them fails with `Invalid presence`. A kicked
+    /// member receives [`RealtimeEvent::PartyClose`], and the others a
+    /// [`RealtimeEvent::PartyPresence`] leave. Rejecting a pending request is
+    /// silent: the requester gets no event. Their [`Socket::join_party`]
+    /// already resolved to `()`, so they never see a
+    /// [`RealtimeEvent::Party`]. Any membership change cancels the party's
+    /// matchmaker tickets. `party_id` is opaque. Failures arrive as
     /// [`Error::Realtime`] with `BadInput` and the server text, for example
     /// "party leader only".
     ///
     /// Counterpart of nakama-cpp `NRtClientInterface::removePartyMember`.
     ///
     /// [`RealtimeEvent::Party`]: super::RealtimeEvent::Party
+    /// [`RealtimeEvent::PartyClose`]: super::RealtimeEvent::PartyClose
+    /// [`RealtimeEvent::PartyPresence`]: super::RealtimeEvent::PartyPresence
     pub fn remove_party_member(
         &self,
         party_id: &str,
@@ -118,8 +135,12 @@ impl Socket {
     ///
     /// `min_count` must be at least 2 and `max_count` at least `min_count`.
     /// `count_multiple` must divide both counts. An empty `query` means `*`.
-    /// Any membership change cancels the party's tickets. The match arrives
-    /// as [`RealtimeEvent::MatchmakerMatched`]. `party_id` is opaque.
+    /// The other members receive the ticket as
+    /// [`RealtimeEvent::PartyMatchmakerTicket`]. Any membership change
+    /// cancels the party's tickets silently: no member receives an event.
+    /// The match arrives as [`RealtimeEvent::MatchmakerMatched`], whose
+    /// users each carry the `party_id` of their own party. `party_id` is
+    /// opaque.
     /// Failures arrive as [`Error::Realtime`] with `BadInput` and the server
     /// text, for example "party leader only".
     ///
@@ -128,6 +149,7 @@ impl Socket {
     /// then query), not nakama-cpp's (query, then counts).
     ///
     /// [`RealtimeEvent::MatchmakerMatched`]: super::RealtimeEvent::MatchmakerMatched
+    /// [`RealtimeEvent::PartyMatchmakerTicket`]: super::RealtimeEvent::PartyMatchmakerTicket
     #[allow(clippy::too_many_arguments)]
     pub fn add_matchmaker_party(
         &self,
@@ -158,8 +180,11 @@ impl Socket {
 
     /// Cancels the party matchmaking `ticket`. Only the leader may.
     ///
-    /// `party_id` is opaque. Failures arrive as [`Error::Realtime`] with
-    /// `BadInput` and the server text, for example "party leader only".
+    /// A ticket the server already dropped, for example after a membership
+    /// change, fails with `Error closing party: matchmaker ticket not found`;
+    /// the server's text says "closing party" for this request. `party_id`
+    /// is opaque. Failures arrive as [`Error::Realtime`] with `BadInput` and
+    /// the server text, for example "party leader only".
     ///
     /// Counterpart of nakama-cpp `NRtClientInterface::removeMatchmakerParty`.
     pub fn remove_matchmaker_party(

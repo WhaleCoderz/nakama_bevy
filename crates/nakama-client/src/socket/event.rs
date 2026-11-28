@@ -61,7 +61,7 @@ pub enum RealtimeEvent {
     ///
     /// The snapshot omits `hidden` and `label`, which the server leaves out.
     Party(realtime::Party),
-    /// The leader closed a party the user is in.
+    /// The leader closed a party the user is in, or removed the user from it.
     PartyClose(realtime::PartyClose),
     /// A member sent data to a party the user is in.
     PartyData(realtime::PartyData),

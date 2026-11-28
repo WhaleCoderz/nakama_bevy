@@ -5,6 +5,7 @@ mod auth;
 mod auth_social;
 mod chat;
 mod link;
+mod party;
 mod refresh;
 mod request;
 

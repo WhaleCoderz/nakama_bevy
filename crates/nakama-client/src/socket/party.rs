@@ -18,12 +18,13 @@ impl Socket {
     /// Creates a party and returns it, with the user as leader.
     ///
     /// `max_size` is 0-256 and the server has no default: **0 makes every
-    /// join fail with "party full"**, so always pass the size you want.
-    /// `label` is the text of a JSON object of at most 2048 bytes; an empty
-    /// label becomes `{}`. `open = true` means joins are accepted
-    /// automatically, and `false` means the leader accepts each one. The
-    /// proto comment says the opposite; this follows the server. A hidden
-    /// party with a non-empty label is rejected.
+    /// join fail with `Error joining party: party full`**, so always pass
+    /// the size you want. `label` is the text of a JSON object of at most
+    /// 2048 bytes; an empty label becomes `{}`. `open = true` means joins are
+    /// accepted automatically, and `false` means the leader accepts each
+    /// one. The proto comment says the opposite; this follows the server.
+    /// The server accepts a hidden party with a non-empty label here, but
+    /// [`Socket::update_party`] rejects that pair.
     ///
     /// The returned `party_id` is opaque. Failures arrive as
     /// [`Error::Realtime`] with `BadInput`.
@@ -57,8 +58,8 @@ impl Socket {
     /// party the snapshot follows as [`RealtimeEvent::Party`]; for a closed
     /// one the leader must accept the join first. Any membership change
     /// cancels the party's matchmaker tickets. `party_id` is opaque. Joining a
-    /// full party fails with "party full"; failures arrive as
-    /// [`Error::Realtime`] with `BadInput`.
+    /// full party fails with `Error joining party: party full`; failures
+    /// arrive as [`Error::Realtime`] with `BadInput`.
     ///
     /// Counterpart of nakama-cpp `NRtClientInterface::joinParty`.
     ///
@@ -75,9 +76,9 @@ impl Socket {
 
     /// Leaves the party `party_id`.
     ///
-    /// Any membership change cancels the party's matchmaker tickets.
-    /// `party_id` is opaque. Failures arrive as [`Error::Realtime`] with
-    /// `BadInput`.
+    /// Leaving a party the user is not in still resolves to `()`. Any
+    /// membership change cancels the party's matchmaker tickets. `party_id`
+    /// is opaque. Failures arrive as [`Error::Realtime`] with `BadInput`.
     ///
     /// Counterpart of nakama-cpp `NRtClientInterface::leaveParty`.
     pub fn leave_party(
@@ -92,8 +93,10 @@ impl Socket {
 
     /// Closes the party `party_id` for everyone. Only the leader may.
     ///
-    /// Members receive [`RealtimeEvent::PartyClose`]. `party_id` is opaque.
-    /// Failures arrive as [`Error::Realtime`] with `BadInput`.
+    /// Every member, the leader included, receives
+    /// [`RealtimeEvent::PartyClose`]. `party_id` is opaque. Failures arrive
+    /// as [`Error::Realtime`] with `BadInput`; a member who is not the leader
+    /// gets `Error closing party: party leader only`.
     ///
     /// Counterpart of nakama-cpp `NRtClientInterface::closeParty`.
     ///
@@ -113,9 +116,11 @@ impl Socket {
     ///
     /// Every call sets all three, so leaving `open` as `false` closes the
     /// party. The rules of [`Socket::create_party`] apply to each value, and
-    /// a hidden party with a non-empty label is rejected. Members receive
-    /// [`RealtimeEvent::PartyUpdate`]. `party_id` is opaque. Failures arrive
-    /// as [`Error::Realtime`] with `BadInput`.
+    /// a hidden party with a non-empty label is rejected with `Error updating
+    /// party: party is hidden and label is not empty, invalid operation`,
+    /// even though `create_party` accepts one. Every member, the leader
+    /// included, receives [`RealtimeEvent::PartyUpdate`]. `party_id` is
+    /// opaque. Failures arrive as [`Error::Realtime`] with `BadInput`.
     ///
     /// nakama-cpp has no counterpart.
     ///

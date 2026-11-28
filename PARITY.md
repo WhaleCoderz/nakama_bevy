@@ -61,7 +61,7 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | ListLeaderboardRecordsAroundOwner | REST | listLeaderboardRecordsAroundOwner |  |  | todo |
 | ListMatches | REST | listMatches |  |  | todo |
 | ListNotifications | REST | listNotifications |  |  | todo |
-| ListParties | REST | — |  |  | todo |
+| ListParties | REST | — | `Client::list_parties` | `tests/realtime_party.rs::list_parties_finds_open_by_label_and_never_hidden`, `tests/realtime_party.rs::list_parties_limit_out_of_range_is_invalid` | done |
 | ListStorageObjects | REST | listStorageObjects |  |  | todo |
 | ListSubscriptions | REST | — |  |  | todo |
 | ListTournamentRecords | REST | listTournamentRecords |  |  | todo |
@@ -129,21 +129,21 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | stream_presence_event | Realtime | onStreamPresence | `RealtimeEvent::StreamPresence` | `tests/realtime_stream.rs::second_member_raises_stream_presence` | done |
 | ping | Realtime | setHeartbeatIntervalMs | `Socket::ping` | `src/socket/driver_tests.rs::idle_interval_sends_one_ping` | done |
 | pong | Realtime | — | `Socket::ping` (reply) | `src/socket/tests.rs::reply_resolves_the_request_with_its_cid` | done |
-| party | Realtime | onParty | `RealtimeEvent::Party` | `src/socket/party_tests.rs::party_reply_resolves_and_party_push_is_an_event` | done |
-| party_create | Realtime | createParty | `Socket::create_party` | `src/socket/party_tests.rs::create_party_sends_every_field_and_returns_party` | done |
-| party_join | Realtime | joinParty | `Socket::join_party` | `src/socket/party_tests.rs::join_leave_and_close_resolve_on_empty_ack`, `src/socket/party_tests.rs::party_full_is_bad_input` | done |
-| party_leave | Realtime | leaveParty | `Socket::leave_party` | `src/socket/party_tests.rs::join_leave_and_close_resolve_on_empty_ack` | done |
-| party_promote | Realtime | promotePartyMember | `Socket::promote_party_member` | `src/socket/party_members_tests.rs::promote_accept_and_remove_send_the_full_presence` | done |
-| party_leader | Realtime | onPartyLeader | `RealtimeEvent::PartyLeader` | `src/socket/party_members_tests.rs::party_leader_push_is_an_event` | done |
-| party_accept | Realtime | acceptPartyMember | `Socket::accept_party_member` | `src/socket/party_members_tests.rs::promote_accept_and_remove_send_the_full_presence` | done |
-| party_remove | Realtime | removePartyMember | `Socket::remove_party_member` | `src/socket/party_members_tests.rs::promote_accept_and_remove_send_the_full_presence` | done |
-| party_close | Realtime | closeParty, onPartyClosed | `Socket::close_party`, `RealtimeEvent::PartyClose` | `src/socket/party_tests.rs::party_close_and_update_pushes_are_events` | done |
-| party_join_request_list | Realtime | listPartyJoinRequests | `Socket::list_party_join_requests` | `src/socket/party_members_tests.rs::list_party_join_requests_returns_the_reply` | done |
-| party_join_request | Realtime | onPartyJoinRequest | `RealtimeEvent::PartyJoinRequest` | `src/socket/party_members_tests.rs::join_request_reply_and_push_split_by_cid` | done |
-| party_matchmaker_add | Realtime | addMatchmakerParty | `Socket::add_matchmaker_party` | `src/socket/party_members_tests.rs::add_matchmaker_party_sends_every_field` | done |
-| party_matchmaker_remove | Realtime | removeMatchmakerParty | `Socket::remove_matchmaker_party` | `src/socket/party_members_tests.rs::remove_matchmaker_party_sends_the_ticket` | done |
-| party_matchmaker_ticket | Realtime | onPartyMatchmakerTicket | `RealtimeEvent::PartyMatchmakerTicket` | `src/socket/party_members_tests.rs::matchmaker_ticket_reply_and_push_split_by_cid` | done |
-| party_data | Realtime | onPartyData | `RealtimeEvent::PartyData` | `src/socket/codec_tests.rs::every_in_scope_message_round_trips_in_both_protocols` | done |
-| party_data_send | Realtime | sendPartyData | `Socket::send_party_data` | `src/socket/party_tests.rs::send_party_data_is_a_request_with_cid` | done |
-| party_presence_event | Realtime | onPartyPresence | `RealtimeEvent::PartyPresence` | `src/socket/event.rs::tests::from_push_maps_server_pushes_only` | done |
-| party_update | Realtime | — | `Socket::update_party`, `RealtimeEvent::PartyUpdate` | `src/socket/party_tests.rs::update_party_sends_every_field` | done |
+| party | Realtime | onParty | `RealtimeEvent::Party` | `tests/realtime_party.rs::open_party_join_gives_snapshot_and_presence`, `tests/realtime_party.rs::closed_party_request_then_accept` | done |
+| party_create | Realtime | createParty | `Socket::create_party` | `tests/realtime_party.rs::open_party_join_gives_snapshot_and_presence`, `tests/realtime_party.rs::max_size_zero_rejects_every_join` | done |
+| party_join | Realtime | joinParty | `Socket::join_party` | `tests/realtime_party.rs::open_party_join_gives_snapshot_and_presence`, `tests/realtime_party.rs::max_size_zero_rejects_every_join` | done |
+| party_leave | Realtime | leaveParty | `Socket::leave_party` | `tests/realtime_party.rs::leave_party_when_not_a_member_still_acks` | done |
+| party_promote | Realtime | promotePartyMember | `Socket::promote_party_member` | `tests/realtime_party.rs::promote_pushes_leader_and_old_leader_loses_rights` | done |
+| party_leader | Realtime | onPartyLeader | `RealtimeEvent::PartyLeader` | `tests/realtime_party.rs::promote_pushes_leader_and_old_leader_loses_rights` | done |
+| party_accept | Realtime | acceptPartyMember | `Socket::accept_party_member` | `tests/realtime_party.rs::closed_party_request_then_accept` | done |
+| party_remove | Realtime | removePartyMember | `Socket::remove_party_member` | `tests/realtime_party.rs::removed_member_gets_party_close`, `tests/realtime_party.rs::rejected_request_gets_no_event` | done |
+| party_close | Realtime | closeParty, onPartyClosed | `Socket::close_party`, `RealtimeEvent::PartyClose` | `tests/realtime_party.rs::close_party_pushes_to_all`, `tests/realtime_party.rs::removed_member_gets_party_close` | done |
+| party_join_request_list | Realtime | listPartyJoinRequests | `Socket::list_party_join_requests` | `tests/realtime_party.rs::closed_party_request_then_accept` | done |
+| party_join_request | Realtime | onPartyJoinRequest | `RealtimeEvent::PartyJoinRequest` | `tests/realtime_party.rs::closed_party_request_then_accept` | done |
+| party_matchmaker_add | Realtime | addMatchmakerParty | `Socket::add_matchmaker_party` | `tests/realtime_party.rs::matchmaker_ticket_reaches_members_and_is_removed`, `tests/realtime_party.rs::two_parties_are_matched` | done |
+| party_matchmaker_remove | Realtime | removeMatchmakerParty | `Socket::remove_matchmaker_party` | `tests/realtime_party.rs::matchmaker_ticket_reaches_members_and_is_removed`, `tests/realtime_party.rs::membership_change_drops_tickets` | done |
+| party_matchmaker_ticket | Realtime | onPartyMatchmakerTicket | `RealtimeEvent::PartyMatchmakerTicket` | `tests/realtime_party.rs::matchmaker_ticket_reaches_members_and_is_removed` | done |
+| party_data | Realtime | onPartyData | `RealtimeEvent::PartyData` | `tests/realtime_party.rs::party_data_reaches_others_not_the_sender`, `tests/realtime_party.rs::json_party_data_round_trip` | done |
+| party_data_send | Realtime | sendPartyData | `Socket::send_party_data` | `tests/realtime_party.rs::party_data_reaches_others_not_the_sender`, `tests/realtime_party.rs::json_party_data_round_trip` | done |
+| party_presence_event | Realtime | onPartyPresence | `RealtimeEvent::PartyPresence` | `tests/realtime_party.rs::open_party_join_gives_snapshot_and_presence`, `tests/realtime_party.rs::removed_member_gets_party_close` | done |
+| party_update | Realtime | — | `Socket::update_party`, `RealtimeEvent::PartyUpdate` | `tests/realtime_party.rs::update_party_pushes_to_everyone`, `tests/realtime_party.rs::hidden_party_with_label_is_rejected` | done |
