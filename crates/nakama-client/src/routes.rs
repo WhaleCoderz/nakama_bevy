@@ -13,6 +13,9 @@ pub(crate) enum RouteAuth {
     Basic,
     /// Bearer session token.
     Bearer,
+    /// HTTP Basic with the server's HTTP key in place of the server key. The
+    /// key travels where a bearer token would.
+    HttpKey,
 }
 
 /// One REST operation.

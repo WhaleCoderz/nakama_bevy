@@ -2,10 +2,6 @@
 
 Open items from the reviews of the phases so far, from phase 1 to phase 4a (friends, groups and notifications). They live here until they are filed as GitHub issues. Remove an item when it ships or moves to an issue.
 
-## Phase 4 (social and data, REST RPC)
-
-- `xtask/src/routes_gen.rs` maps `RpcFunc` to Bearer auth even when it is called with an `http_key`. Revisit this when porting REST RPC.
-
 ## Phase 4a leftovers (friends, groups, notifications)
 
 - Draft the upstream issue for the maintainer to file: Nakama 3.42 `ListFriendsOfFriends` cursor paging skips the entries of every referrer except the cursor's (v3.42.0 `server/core_friend.go:384`). The client rustdoc already warns about it.

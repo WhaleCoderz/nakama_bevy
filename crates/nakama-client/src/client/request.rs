@@ -16,7 +16,8 @@ pub(crate) const NO_BODY: Option<&()> = None;
 
 /// Sends a request to `route` and decodes a 2xx JSON body as `T`.
 ///
-/// `bearer` is the session token, required by [`RouteAuth::Bearer`] routes.
+/// `bearer` is the session token, required by [`RouteAuth::Bearer`] routes, or
+/// the HTTP key for [`RouteAuth::HttpKey`] routes.
 pub(crate) async fn call<B: Serialize, T: DeserializeOwned>(
     inner: &Inner,
     route: &Route,
@@ -174,6 +175,13 @@ fn auth_header(
             let credentials = STANDARD.encode(format!("{}:", config.server_key));
             Ok(Some(format!("Basic {credentials}")))
         }
+        RouteAuth::HttpKey => match bearer {
+            Some(key) => Ok(Some(format!(
+                "Basic {}",
+                STANDARD.encode(format!("{key}:"))
+            ))),
+            None => Err(Error::Internal(format!("{} needs an HTTP key", route.name))),
+        },
         RouteAuth::Bearer => match bearer {
             Some(token) => Ok(Some(format!("Bearer {token}"))),
             None => Err(Error::Internal(format!(

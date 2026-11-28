@@ -13,10 +13,12 @@ mod party;
 mod query;
 mod refresh;
 mod request;
+mod rpc;
 
 pub use auth::AuthOptions;
 pub use auth_social::{FacebookImport, GameCenterCredentials};
 pub(crate) use refresh::ensure_session_fresh;
+pub use rpc::HttpKey;
 
 use crate::runtime::Runtime;
 use crate::transport::{HttpTransport, ReqwestTransport, SocketTransport, WebSocketsTransport};

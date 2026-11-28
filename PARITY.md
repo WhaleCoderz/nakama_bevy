@@ -70,7 +70,7 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | ListUserGroups | REST | listUserGroups | `Client::list_user_groups` | `tests/groups.rs::user_group_list_filters_and_limits` | done |
 | PromoteGroupUsers | REST | promoteGroupUsers | `Client::promote_group_users` | `tests/group_members.rs::promote_and_demote_move_one_step` | done |
 | ReadStorageObjects | REST | readStorageObjects |  |  | todo |
-| RpcFunc | REST | rpc |  |  | todo |
+| RpcFunc | REST | rpc | `Client::rpc`, `Client::rpc_with_http_key` | `tests/rpc.rs::rpc_echoes_through_the_session`, `tests/rpc.rs::rpc_echoes_through_the_http_key`, `tests/rpc.rs::bad_http_keys_are_rejected` | done |
 | SessionLogout | REST | sessionLogout | `Client::session_logout` | `tests/account.rs::logout_invalidates_refresh` | done |
 | SessionRefresh | REST | authenticateRefresh | `Client::session_refresh` | `tests/account.rs::refresh_returns_new_token` | done |
 | Unlink | REST | — | `Client::unlink` | `tests/link.rs::unlink_rejects_unconfigured_provider`, `src/client/link/tests.rs::unlink_builds_request` | done |

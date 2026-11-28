@@ -17,7 +17,7 @@ pub mod testing;
 pub(crate) mod tls;
 pub mod transport;
 
-pub use client::{AuthOptions, Client, FacebookImport, GameCenterCredentials};
+pub use client::{AuthOptions, Client, FacebookImport, GameCenterCredentials, HttpKey};
 pub use config::ClientConfig;
 pub use error::{Error, GrpcCode, RealtimeErrorCode};
 pub use pbjson_types;
