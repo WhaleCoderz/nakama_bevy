@@ -52,6 +52,20 @@ impl Client {
     ///
     /// An empty `user_ids` sends no query key.
     ///
+    /// Checked against Nakama 3.42:
+    /// - a superadmin or an admin may add. Anyone else, and an unknown
+    ///   group, gets 404 `Group not found or permission denied.`;
+    /// - a user with a join request becomes a member, and so does a user who
+    ///   never asked. Adding a banned user, or oneself, changes nothing;
+    /// - past the group's `max_count` it is refused with 400 `Group is full.`;
+    /// - a well-formed id of no user is refused with 400
+    ///   `One or more users not found.`, and the nil id or a malformed id
+    ///   with 400 `User ID must be a valid ID.`;
+    /// - an empty `user_ids` is accepted and does nothing, even for an
+    ///   outsider or an unknown group;
+    /// - an empty `group_id` makes the path `/v2/group//add`, which the
+    ///   server answers 501 `Method Not Allowed`.
+    ///
     /// nakama-cpp: `addGroupUsers`.
     pub fn add_group_users(
         &self,
@@ -65,6 +79,18 @@ impl Client {
     /// Kicks users out of a group, or rejects their join requests.
     ///
     /// An empty `user_ids` sends no query key.
+    ///
+    /// Checked against Nakama 3.42:
+    /// - a superadmin or an admin may kick, and anyone else gets 404
+    ///   `Group not found or permission denied.`;
+    /// - a superadmin kicks anyone but oneself. An admin kicks only members
+    ///   and join requests: kicking an admin or a superadmin is accepted and
+    ///   changes nothing. Kicking oneself changes nothing;
+    /// - a kicked user may join again, and kicking a banned user lifts the
+    ///   ban;
+    /// - a well-formed id of no user is accepted and changes nothing, and the
+    ///   nil id or a malformed id gets 400 `User ID must be a valid ID.`;
+    /// - an empty `user_ids` is accepted and does nothing.
     ///
     /// nakama-cpp: `kickGroupUsers`.
     pub fn kick_group_users(
@@ -80,6 +106,19 @@ impl Client {
     ///
     /// An empty `user_ids` sends no query key.
     ///
+    /// Checked against Nakama 3.42:
+    /// - a superadmin or an admin may ban, and anyone else gets 404
+    ///   `Group not found or permission denied.`;
+    /// - a ban removes the user from the group and from
+    ///   [`Client::list_group_users`]. A banned user's [`Client::join_group`]
+    ///   and a superadmin's [`Client::add_group_users`] are accepted and
+    ///   change nothing. [`Client::kick_group_users`] lifts the ban;
+    /// - banning a user who is not in the group changes nothing, so it does
+    ///   not keep them out;
+    /// - a superadmin bans anyone but oneself. An admin bans only members:
+    ///   banning an admin or a superadmin is accepted and changes nothing;
+    /// - an empty `user_ids` is accepted and does nothing.
+    ///
     /// nakama-cpp: `banGroupUsers`.
     pub fn ban_group_users(
         &self,
@@ -94,6 +133,19 @@ impl Client {
     ///
     /// An empty `user_ids` sends no query key.
     ///
+    /// Checked against Nakama 3.42:
+    /// - a superadmin or an admin may promote, and anyone else gets 404
+    ///   `Group not found or permission denied.`;
+    /// - each call moves a user one step: member to admin, and admin to
+    ///   superadmin. A superadmin may promote an admin to superadmin, and a
+    ///   superadmin stays one;
+    /// - an admin promotes only members, to admin. Promoting an admin is
+    ///   accepted and changes nothing;
+    /// - a join request is not promoted, and a user never changes their own
+    ///   role;
+    /// - a well-formed id of no user is accepted and changes nothing;
+    /// - an empty `user_ids` is accepted and does nothing.
+    ///
     /// nakama-cpp: `promoteGroupUsers`.
     pub fn promote_group_users(
         &self,
@@ -106,7 +158,20 @@ impl Client {
 
     /// Demotes users of a group to a lower role.
     ///
-    /// An empty `user_ids` sends no query key.
+    /// Unlike the other four member actions, an empty `user_ids` is refused
+    /// by the server with 400 `User IDs must be set.`, even for an outsider
+    /// or an unknown group.
+    ///
+    /// Checked against Nakama 3.42:
+    /// - a superadmin or an admin may demote, and anyone else gets 404
+    ///   `Group not found or permission denied.`;
+    /// - each call moves a user one step: superadmin to admin, and admin to
+    ///   member. A member stays a member;
+    /// - an admin demotes only admins. Demoting a superadmin is accepted and
+    ///   changes nothing, and a user never changes their own role;
+    /// - a well-formed id of no user is accepted and changes nothing;
+    /// - by the 3.42 source (not exercised live), a superadmin is not
+    ///   demoted when no other superadmin would remain.
     ///
     /// nakama-cpp: `demoteGroupUsers`.
     pub fn demote_group_users(
@@ -122,6 +187,18 @@ impl Client {
     ///
     /// `state` keeps only members in that role and is sent as its number;
     /// `None` lists every state. `cursor` is the `cursor` of an earlier page.
+    ///
+    /// Checked against Nakama 3.42:
+    /// - any user may list a group's members, a member or not. An unknown
+    ///   group lists nothing, and a malformed id gets 400
+    ///   `Group ID must be a valid ID.`;
+    /// - the list holds superadmins, admins, members and join requests, not
+    ///   banned users;
+    /// - `limit` is 1 to 100, and anything else is refused with 400
+    ///   `Invalid limit - limit must be between 1 and 100.`. With `None` the
+    ///   page holds up to 100 members (from the 3.42 source; a group holds
+    ///   100 members by default). The `cursor` of the last page is empty;
+    /// - a `cursor` the server did not issue gets 400 `Cursor is invalid.`.
     ///
     /// nakama-cpp: `listGroupUsers`.
     pub fn list_group_users(
@@ -146,6 +223,19 @@ impl Client {
     /// `state` keeps only groups where the user has that role and is sent as
     /// its number; `None` lists every state. `cursor` is the `cursor` of an
     /// earlier page.
+    ///
+    /// Checked against Nakama 3.42:
+    /// - any user may list another user's groups. An unknown user lists
+    ///   nothing;
+    /// - the list holds the groups where the user is a superadmin, admin or
+    ///   member, and those where they have a join request (with the
+    ///   `JoinRequest` state), not those that banned them;
+    /// - a malformed `user_id` gets 400 `Group ID must be a valid ID.`: the
+    ///   server's message names a group, not a user;
+    /// - `limit` is 1 to 100, and anything else is refused with 400
+    ///   `Invalid limit - limit must be between 1 and 100.`. With `None` the
+    ///   page holds up to 100 groups (from the 3.42 source);
+    /// - a `cursor` the server did not issue gets 400 `Cursor is invalid.`.
     ///
     /// nakama-cpp: `listUserGroups`.
     pub fn list_user_groups(

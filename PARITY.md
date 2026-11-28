@@ -8,7 +8,7 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | Name | Kind | nakama-cpp | Rust | Test | Status |
 |---|---|---|---|---|---|
 | AddFriends | REST | addFriends | `Client::add_friends` | `tests/friends.rs::add_friends_with_metadata` | done |
-| AddGroupUsers | REST | addGroupUsers |  |  | todo |
+| AddGroupUsers | REST | addGroupUsers | `Client::add_group_users` | `tests/groups.rs::closed_group_join_is_a_request_accepted_by_add` | done |
 | Authenticate | REST | — | `Client::authenticate` | `tests/auth.rs::authenticate_rejects_unconfigured_provider` | done |
 | AuthenticateApple | REST | authenticateApple | `Client::authenticate_apple` | `tests/auth.rs::authenticate_apple_rejects_invalid_token` | done |
 | AuthenticateCustom | REST | authenticateCustom | `Client::authenticate_custom` | `tests/auth.rs::custom_auth` | done |
@@ -19,17 +19,17 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | AuthenticateGameCenter | REST | authenticateGameCenter | `Client::authenticate_game_center` | `tests/auth.rs::authenticate_game_center_rejects_invalid_token` | done |
 | AuthenticateGoogle | REST | authenticateGoogle | `Client::authenticate_google` | `tests/auth.rs::authenticate_google_rejects_invalid_token` | done |
 | AuthenticateSteam | REST | authenticateSteam | `Client::authenticate_steam` | `tests/auth.rs::authenticate_steam_rejects_invalid_token` | done |
-| BanGroupUsers | REST | banGroupUsers |  |  | todo |
+| BanGroupUsers | REST | banGroupUsers | `Client::ban_group_users` | `tests/groups.rs::kick_and_ban` | done |
 | BlockFriends | REST | blockFriends | `Client::block_friends` | `tests/friends.rs::block_then_delete` | done |
-| CreateGroup | REST | createGroup |  |  | todo |
+| CreateGroup | REST | createGroup | `Client::create_group` | `tests/groups.rs::create_returns_the_group_and_creator_is_superadmin` | done |
 | DeleteAccount | REST | deleteAccount | `Client::delete_account` | `tests/account.rs::delete_account_then_get_account_fails` | done |
 | DeleteFriends | REST | deleteFriends | `Client::delete_friends` | `tests/friends.rs::block_then_delete` | done |
-| DeleteGroup | REST | deleteGroup |  |  | todo |
+| DeleteGroup | REST | deleteGroup | `Client::delete_group` | `tests/groups.rs::delete_group_removes_it` | done |
 | DeleteLeaderboardRecord | REST | deleteLeaderboardRecord |  |  | todo |
 | DeleteNotifications | REST | deleteNotifications |  |  | todo |
 | DeleteStorageObjects | REST | deleteStorageObjects |  |  | todo |
 | DeleteTournamentRecord | REST | — |  |  | todo |
-| DemoteGroupUsers | REST | demoteGroupUsers |  |  | todo |
+| DemoteGroupUsers | REST | demoteGroupUsers | `Client::demote_group_users` | `tests/groups.rs::promote_and_demote_move_one_step` | done |
 | Event | REST | — |  |  | todo |
 | GetAccount | REST | getAccount | `Client::get_account` | `tests/account.rs::get_account_has_device` | done |
 | GetMatchmakerStats | REST | — |  |  | todo |
@@ -38,10 +38,10 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | Healthcheck | REST | — | `Client::healthcheck` | `tests/auth.rs::healthcheck_ok` | done |
 | ImportFacebookFriends | REST | importFacebookFriends | `Client::import_facebook_friends` | `tests/friends.rs::imports_are_rejected_without_provider_config` | done |
 | ImportSteamFriends | REST | — | `Client::import_steam_friends` | `tests/friends.rs::imports_are_rejected_without_provider_config` | done |
-| JoinGroup | REST | joinGroup |  |  | todo |
+| JoinGroup | REST | joinGroup | `Client::join_group` | `tests/groups.rs::open_group_join_and_leave` | done |
 | JoinTournament | REST | joinTournament |  |  | todo |
-| KickGroupUsers | REST | kickGroupUsers |  |  | todo |
-| LeaveGroup | REST | leaveGroup |  |  | todo |
+| KickGroupUsers | REST | kickGroupUsers | `Client::kick_group_users` | `tests/groups.rs::kick_and_ban` | done |
+| LeaveGroup | REST | leaveGroup | `Client::leave_group` | `tests/groups.rs::open_group_join_and_leave` | done |
 | Link | REST | — | `Client::link` | `tests/link.rs::link_rejects_unconfigured_provider` | done |
 | LinkApple | REST | linkApple | `Client::link_apple` | `tests/link.rs::link_apple_rejects_invalid_token` | done |
 | LinkCustom | REST | linkCustom | `Client::link_custom` | `tests/link.rs::link_and_unlink_custom_roundtrip` | done |
@@ -55,8 +55,8 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | ListChannelMessages | REST | listChannelMessages | `Client::list_channel_messages` | `tests/realtime_chat.rs::history_lists_in_both_directions_and_pages` | done |
 | ListFriends | REST | listFriends | `Client::list_friends` | `tests/friends.rs::list_friends_filters_by_state` | done |
 | ListFriendsOfFriends | REST | — | `Client::list_friends_of_friends` | `tests/friends.rs::friends_of_friends_lists_second_degree` | done |
-| ListGroupUsers | REST | listGroupUsers |  |  | todo |
-| ListGroups | REST | listGroups |  |  | todo |
+| ListGroupUsers | REST | listGroupUsers | `Client::list_group_users` | `tests/groups.rs::member_lists_page_and_filter` | done |
+| ListGroups | REST | listGroups | `Client::list_groups` | `tests/groups.rs::list_groups_filters` | done |
 | ListLeaderboardRecords | REST | listLeaderboardRecords |  |  | todo |
 | ListLeaderboardRecordsAroundOwner | REST | listLeaderboardRecordsAroundOwner |  |  | todo |
 | ListMatches | REST | listMatches |  |  | todo |
@@ -67,8 +67,8 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | ListTournamentRecords | REST | listTournamentRecords |  |  | todo |
 | ListTournamentRecordsAroundOwner | REST | listTournamentRecordsAroundOwner |  |  | todo |
 | ListTournaments | REST | listTournaments |  |  | todo |
-| ListUserGroups | REST | listUserGroups |  |  | todo |
-| PromoteGroupUsers | REST | promoteGroupUsers |  |  | todo |
+| ListUserGroups | REST | listUserGroups | `Client::list_user_groups` | `tests/groups.rs::member_lists_page_and_filter` | done |
+| PromoteGroupUsers | REST | promoteGroupUsers | `Client::promote_group_users` | `tests/groups.rs::promote_and_demote_move_one_step` | done |
 | ReadStorageObjects | REST | readStorageObjects |  |  | todo |
 | RpcFunc | REST | rpc |  |  | todo |
 | SessionLogout | REST | sessionLogout | `Client::session_logout` | `tests/account.rs::logout_invalidates_refresh` | done |
@@ -84,7 +84,7 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | UnlinkGoogle | REST | unlinkGoogle | `Client::unlink_google` | `tests/link.rs::unlink_google_rejects_invalid_token` | done |
 | UnlinkSteam | REST | unlinkSteam | `Client::unlink_steam` | `tests/link.rs::unlink_steam_rejects_invalid_token` | done |
 | UpdateAccount | REST | updateAccount | `Client::update_account` | `tests/account.rs::update_account_changes_display_name` | done |
-| UpdateGroup | REST | updateGroup |  |  | todo |
+| UpdateGroup | REST | updateGroup | `Client::update_group` | `tests/groups.rs::update_one_field_keeps_the_rest` | done |
 | ValidatePurchase | REST | — |  |  | todo |
 | ValidatePurchaseApple | REST | — |  |  | todo |
 | ValidatePurchaseFacebookInstant | REST | — |  |  | todo |

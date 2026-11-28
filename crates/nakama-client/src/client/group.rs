@@ -29,6 +29,13 @@ impl Client {
     /// are the proto's: `name`, `description`, `lang_tag`, `avatar_url`,
     /// `open` and `max_count`. Fields left at their default are not sent.
     ///
+    /// The creator is the first member, so the new group's `edge_count` is 1.
+    /// Checked against Nakama 3.42:
+    /// - an empty `name` is refused with 400 `Group name must be set.`, and a
+    ///   `name` another group has with 409 `Group name is in use.`;
+    /// - a `max_count` of 0 means the server default of 100, and a negative
+    ///   one is refused with 400 `Group max count must be >= 1 when set.`.
+    ///
     /// nakama-cpp: `createGroup`.
     pub fn create_group(
         &self,
@@ -45,6 +52,21 @@ impl Client {
     /// Updates a group. The group is `update.group_id`, which is
     /// percent-encoded into the path, and the whole [`api::UpdateGroupRequest`]
     /// is the body. A field left as `None` is not sent and is not changed.
+    /// The proto has no `max_count`, so it cannot be changed.
+    ///
+    /// Checked against Nakama 3.42:
+    /// - only a superadmin or an admin of the group may update it. Anyone
+    ///   else, and any unknown group (a well-formed id of no group, or the nil
+    ///   id), gets 404 `Group not found or you're not allowed to update.`;
+    /// - an update with no field set is refused with 400 `Specify at least
+    ///   one field to update.`;
+    /// - a `name` another group has is refused with 400 `Group name is in
+    ///   use.` (create answers 409 for the same fault);
+    /// - an empty `name` or `lang_tag` is refused with 400, and an empty
+    ///   `description` is applied;
+    /// - an empty `group_id` is sent as it is, and the server answers 400
+    ///   `Group ID must be set.`, so the client does not check it. A
+    ///   malformed one gets 400 `Group ID must be a valid ID.`.
     ///
     /// nakama-cpp: `updateGroup` (which has no `lang_tag`).
     pub fn update_group(
@@ -65,6 +87,14 @@ impl Client {
 
     /// Deletes a group.
     ///
+    /// Only the superadmin may delete it. An admin, a member, an outsider, an
+    /// unknown group and an already deleted group all get 400
+    /// `Group not found or you're not allowed to delete.` (an
+    /// `InvalidArgument`, not a not-found). After a delete the group is gone
+    /// from [`Client::list_groups`] and from its members' lists, and joining
+    /// it gets 404. An empty `group_id` gets 400 `Group ID must be set.`
+    /// (checked against Nakama 3.42).
+    ///
     /// nakama-cpp: `deleteGroup`.
     pub fn delete_group(
         &self,
@@ -76,6 +106,23 @@ impl Client {
 
     /// Joins a group, or asks to join it when the group is closed.
     ///
+    /// Checked against Nakama 3.42:
+    /// - in an open group the user becomes a member at once. In a closed
+    ///   group the user becomes a join request, which an admin accepts with
+    ///   [`Client::add_group_users`] or rejects with
+    ///   [`Client::kick_group_users`];
+    /// - joining again, or joining a group one created, is accepted and
+    ///   changes nothing;
+    /// - a banned user's join is accepted and changes nothing: the user stays
+    ///   out, with no error;
+    /// - a group at its `max_count` members is refused with 400
+    ///   `Group is full.`, whether it is open or not;
+    /// - an unknown group (a well-formed id of no group, or the nil id) gets
+    ///   404 `Group not found.`, and a malformed id gets 400
+    ///   `Group ID must be a valid ID.`;
+    /// - an empty `group_id` makes the path `/v2/group//join`, which the
+    ///   server answers 501 `Method Not Allowed`.
+    ///
     /// nakama-cpp: `joinGroup`.
     pub fn join_group(
         &self,
@@ -85,7 +132,13 @@ impl Client {
         self.group_call(&routes::JOIN_GROUP, group_id, session)
     }
 
-    /// Leaves a group.
+    /// Leaves a group, or withdraws a join request.
+    ///
+    /// Checked against Nakama 3.42:
+    /// - leaving a group one is not in is accepted and changes nothing;
+    /// - the last superadmin cannot leave while other members remain: 400
+    ///   `Cannot leave group when you are the last superadmin.`;
+    /// - when the last member leaves, the group is no longer listed.
     ///
     /// nakama-cpp: `leaveGroup`.
     pub fn leave_group(
@@ -98,10 +151,27 @@ impl Client {
 
     /// Lists groups, a page at a time.
     ///
-    /// `name` filters by name (the server treats a trailing `%` as a
-    /// wildcard), `lang_tag` by language, `members` by member count, and
-    /// `open` by whether the group is open. `None` sends no key. `cursor` is
-    /// the `cursor` of an earlier page.
+    /// `name` filters by name, `lang_tag` by language, `members` by member
+    /// count, and `open` by whether the group is open. `None` sends no key.
+    /// `cursor` is the `cursor` of an earlier page.
+    ///
+    /// Checked against Nakama 3.42:
+    /// - `name` cannot be combined with `lang_tag`, `members` or `open`: 400
+    ///   `name filter cannot be combined with any other filter`. The other
+    ///   three combine freely;
+    /// - `name` matches the whole name, ignoring case. `%` matches any run of
+    ///   characters and `_` any one character, anywhere in `name`, and
+    ///   leading `%` and spaces are dropped (`"Clã"` finds only `Clã`,
+    ///   `"Clã%"` finds every name that starts with it);
+    /// - `members` is a maximum: it keeps groups with at most that many
+    ///   members, so `Some(1)` finds a group with only its creator;
+    /// - `limit` is 1 to 100, and anything else is refused with 400
+    ///   `Invalid limit - limit must be between 1 and 100.`. With `None` a
+    ///   page holds **one** group. Unlike the member lists, the page size
+    ///   defaults to 1;
+    /// - names come in name order, and `cursor` of the last page is empty;
+    /// - a `cursor` the server did not issue gets 500
+    ///   `Error while trying to list groups.`.
     ///
     /// nakama-cpp: `listGroups` (which has no `lang_tag`, `members` or
     /// `open`).
