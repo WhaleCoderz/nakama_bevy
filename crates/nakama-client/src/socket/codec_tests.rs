@@ -1,16 +1,18 @@
 use super::{decode, encode};
 use crate::Error;
-use crate::api::{Notification, Rpc};
+use crate::api::{ChannelMessage as ApiChannelMessage, Notification, Rpc};
 use crate::realtime::matchmaker_matched::{Id as MatchedId, MatchmakerUser};
 use crate::realtime::{
-    Envelope, Match, MatchCreate, MatchData, MatchDataSend, MatchJoin, MatchLeave,
-    MatchPresenceEvent, MatchmakerAdd, MatchmakerMatched, MatchmakerRemove, MatchmakerTicket,
-    Notifications, Ping, Pong, Status, StatusFollow, StatusPresenceEvent, StatusUnfollow,
-    StatusUpdate, UserPresence, envelope, match_join,
+    Channel, ChannelJoin, ChannelLeave, ChannelMessageAck, ChannelMessageRemove,
+    ChannelMessageSend, ChannelMessageUpdate, ChannelPresenceEvent, Envelope, Match, MatchCreate,
+    MatchData, MatchDataSend, MatchJoin, MatchLeave, MatchPresenceEvent, MatchmakerAdd,
+    MatchmakerMatched, MatchmakerRemove, MatchmakerTicket, Notifications, Ping, Pong, Status,
+    StatusFollow, StatusPresenceEvent, StatusUnfollow, StatusUpdate, UserPresence, envelope,
+    match_join,
 };
 use crate::socket::Protocol;
 use crate::transport::Frame;
-use pbjson_types::{Int32Value, StringValue};
+use pbjson_types::{BoolValue, Int32Value, StringValue, Timestamp};
 
 fn presence() -> UserPresence {
     UserPresence {
@@ -150,6 +152,86 @@ fn every_message() -> Vec<envelope::Message> {
         M::MatchmakerRemove(MatchmakerRemove { ticket: "t".into() }),
         M::MatchmakerMatched(matched(MatchedId::MatchId("m".into()))),
         M::MatchmakerMatched(matched(MatchedId::Token("tok".into()))),
+        M::Channel(Channel {
+            id: "c".into(),
+            presences: vec![presence()],
+            self_: Some(presence()),
+            room_name: "r".into(),
+            group_id: "g".into(),
+            user_id_one: "u1".into(),
+            user_id_two: "u2".into(),
+        }),
+        M::ChannelJoin(ChannelJoin {
+            target: "t".into(),
+            r#type: 2,
+            persistence: Some(BoolValue { value: true }),
+            hidden: Some(BoolValue { value: false }),
+        }),
+        M::ChannelLeave(ChannelLeave {
+            channel_id: "c".into(),
+        }),
+        M::ChannelMessage(ApiChannelMessage {
+            channel_id: "c".into(),
+            message_id: "m".into(),
+            code: Some(Int32Value { value: 1 }),
+            sender_id: "u".into(),
+            username: "bob".into(),
+            content: "{}".into(),
+            create_time: Some(Timestamp {
+                seconds: 1,
+                nanos: 2,
+            }),
+            update_time: Some(Timestamp {
+                seconds: 3,
+                nanos: 4,
+            }),
+            persistent: Some(BoolValue { value: true }),
+            room_name: "r".into(),
+            group_id: "g".into(),
+            user_id_one: "u1".into(),
+            user_id_two: "u2".into(),
+        }),
+        M::ChannelMessageAck(ChannelMessageAck {
+            channel_id: "c".into(),
+            message_id: "m".into(),
+            code: Some(Int32Value { value: 2 }),
+            username: "bob".into(),
+            create_time: Some(Timestamp {
+                seconds: 1,
+                nanos: 2,
+            }),
+            update_time: Some(Timestamp {
+                seconds: 3,
+                nanos: 4,
+            }),
+            persistent: Some(BoolValue { value: true }),
+            room_name: "r".into(),
+            group_id: "g".into(),
+            user_id_one: "u1".into(),
+            user_id_two: "u2".into(),
+        }),
+        M::ChannelMessageSend(ChannelMessageSend {
+            channel_id: "c".into(),
+            content: "{}".into(),
+        }),
+        M::ChannelMessageUpdate(ChannelMessageUpdate {
+            channel_id: "c".into(),
+            message_id: "m".into(),
+            content: "{}".into(),
+        }),
+        M::ChannelMessageRemove(ChannelMessageRemove {
+            channel_id: "c".into(),
+            message_id: "m".into(),
+        }),
+        M::ChannelPresenceEvent(ChannelPresenceEvent {
+            channel_id: "c".into(),
+            joins: vec![presence()],
+            leaves: vec![presence()],
+            room_name: "r".into(),
+            group_id: "g".into(),
+            user_id_one: "u1".into(),
+            user_id_two: "u2".into(),
+        }),
         M::Notifications(Notifications {
             notifications: vec![Notification {
                 id: "n".into(),

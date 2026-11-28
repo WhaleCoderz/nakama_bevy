@@ -1,6 +1,7 @@
 //! The realtime socket: the [`Socket`] handle, its configuration and events,
 //! the wire codec and the connection driver.
 
+mod chat;
 pub(crate) mod codec;
 mod config;
 pub(crate) mod driver;
@@ -10,6 +11,7 @@ mod matches;
 mod social;
 mod url;
 
+pub use chat::ChannelType;
 pub use config::{
     DEFAULT_CONNECT_TIMEOUT, DEFAULT_EVENT_CAPACITY, DEFAULT_HEARTBEAT_INTERVAL,
     DEFAULT_REQUEST_TIMEOUT, Protocol, SocketConfig,

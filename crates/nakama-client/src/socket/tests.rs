@@ -323,7 +323,7 @@ async fn unknown_push_and_malformed_frame_keep_socket_up() {
     answer_pings(&f.fake);
     f.socket.connect(&session(), true).await.unwrap();
     f.fake
-        .push(envelope("", Message::ChannelMessage(Default::default())));
+        .push(envelope("", Message::ChannelJoin(Default::default())));
     f.fake.push_frame(Frame::Text("junk".into()));
     f.fake.push_frame(Frame::Binary(vec![0xff, 0xff]));
     assert_eq!(f.socket.ping().await, Ok(()));

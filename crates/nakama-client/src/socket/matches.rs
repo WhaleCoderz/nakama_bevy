@@ -158,6 +158,8 @@ pub(super) fn unexpected(wanted: &str, got: Option<Message>) -> Error {
 /// The variant name only, so no payload ends up in an error.
 fn message_name(message: &Message) -> &'static str {
     match message {
+        Message::Channel(_) => "Channel",
+        Message::ChannelMessageAck(_) => "ChannelMessageAck",
         Message::Match(_) => "Match",
         Message::MatchmakerTicket(_) => "MatchmakerTicket",
         Message::Error(_) => "Error",

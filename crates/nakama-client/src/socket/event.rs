@@ -1,5 +1,6 @@
 //! Events the server pushes to a realtime socket, and disconnect details.
 
+use crate::api;
 use crate::realtime::{self, envelope};
 
 /// Close codes the client uses when it ends a connection itself.
@@ -33,6 +34,10 @@ pub enum RealtimeEvent {
     Disconnected(DisconnectInfo),
     /// The server pushed an error that belongs to no request.
     Error(realtime::Error),
+    /// A message was posted, edited or removed in a chat channel the user is in.
+    ChannelMessage(api::ChannelMessage),
+    /// Users joined or left a chat channel the user is in.
+    ChannelPresence(realtime::ChannelPresenceEvent),
     /// Data was sent to a match the user is in.
     MatchData(realtime::MatchData),
     /// Users joined or left a match the user is in.
@@ -50,6 +55,8 @@ impl RealtimeEvent {
     pub(crate) fn from_push(message: envelope::Message) -> Option<RealtimeEvent> {
         match message {
             envelope::Message::Error(m) => Some(Self::Error(m)),
+            envelope::Message::ChannelMessage(m) => Some(Self::ChannelMessage(m)),
+            envelope::Message::ChannelPresenceEvent(m) => Some(Self::ChannelPresence(m)),
             envelope::Message::MatchData(m) => Some(Self::MatchData(m)),
             envelope::Message::MatchPresenceEvent(m) => Some(Self::MatchPresence(m)),
             envelope::Message::MatchmakerMatched(m) => Some(Self::MatchmakerMatched(m)),
@@ -69,6 +76,11 @@ mod tests {
         use envelope::Message as M;
         let pushes = [
             (M::Error(Default::default()), "Error"),
+            (M::ChannelMessage(Default::default()), "ChannelMessage"),
+            (
+                M::ChannelPresenceEvent(Default::default()),
+                "ChannelPresence",
+            ),
             (M::MatchData(Default::default()), "MatchData"),
             (M::MatchPresenceEvent(Default::default()), "MatchPresence"),
             (
@@ -83,6 +95,6 @@ mod tests {
             assert!(format!("{event:?}").starts_with(name), "{name}: {event:?}");
         }
         assert!(RealtimeEvent::from_push(M::Pong(Default::default())).is_none());
-        assert!(RealtimeEvent::from_push(M::ChannelMessage(Default::default())).is_none());
+        assert!(RealtimeEvent::from_push(M::ChannelJoin(Default::default())).is_none());
     }
 }

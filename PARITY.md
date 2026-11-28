@@ -97,15 +97,15 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | WriteLeaderboardRecord | REST | writeLeaderboardRecord |  |  | todo |
 | WriteStorageObjects | REST | writeStorageObjects |  |  | todo |
 | WriteTournamentRecord | REST | writeTournamentRecord |  |  | todo |
-| channel | Realtime | joinChat |  |  | todo |
-| channel_join | Realtime | joinChat |  |  | todo |
-| channel_leave | Realtime | leaveChat |  |  | todo |
-| channel_message | Realtime | onChannelMessage |  |  | todo |
-| channel_message_ack | Realtime | writeChatMessage |  |  | todo |
-| channel_message_send | Realtime | writeChatMessage |  |  | todo |
-| channel_message_update | Realtime | updateChatMessage |  |  | todo |
-| channel_message_remove | Realtime | removeChatMessage |  |  | todo |
-| channel_presence_event | Realtime | onChannelPresence |  |  | todo |
+| channel | Realtime | joinChat | `Socket::join_chat` | `src/socket/chat_tests.rs::join_chat_sends_every_field_and_returns_channel` | done |
+| channel_join | Realtime | joinChat | `Socket::join_chat`, `ChannelType` | `src/socket/chat_tests.rs::join_chat_maps_each_type_and_leaves_flags_unset` | done |
+| channel_leave | Realtime | leaveChat | `Socket::leave_chat` | `src/socket/chat_tests.rs::leave_chat_resolves_on_ack` | done |
+| channel_message | Realtime | onChannelMessage | `RealtimeEvent::ChannelMessage` | `src/socket/event.rs::from_push_maps_server_pushes_only` | done |
+| channel_message_ack | Realtime | writeChatMessage | `Socket::write_chat_message` | `src/socket/chat_tests.rs::write_chat_message_returns_ack` | done |
+| channel_message_send | Realtime | writeChatMessage | `Socket::write_chat_message` | `src/socket/chat_tests.rs::write_chat_message_returns_ack` | done |
+| channel_message_update | Realtime | updateChatMessage | `Socket::update_chat_message` | `src/socket/chat_tests.rs::update_chat_message_sends_ids_and_content`, `src/socket/chat_tests.rs::error_then_ack_resolves_with_error_and_ignores_ack` | done |
+| channel_message_remove | Realtime | removeChatMessage | `Socket::remove_chat_message` | `src/socket/chat_tests.rs::remove_chat_message_sends_ids` | done |
+| channel_presence_event | Realtime | onChannelPresence | `RealtimeEvent::ChannelPresence` | `src/socket/event.rs::from_push_maps_server_pushes_only` | done |
 | error | Realtime | onError | `Error::Realtime`, `RealtimeEvent::Error` | `src/socket/tests.rs::realtime_error_reply_becomes_error_realtime`, `src/socket/tests.rs::error_push_without_cid_becomes_an_error_event` | done |
 | match | Realtime | joinMatch | `Socket::join_match`, `Socket::join_match_by_token` | `tests/realtime_match.rs::two_players_exchange_match_data`, `tests/realtime_match.rs::matchmaker_pairs_two_users_and_join_by_token` | done |
 | match_create | Realtime | createMatch | `Socket::create_match` | `tests/realtime_match.rs::create_match` | done |
