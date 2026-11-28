@@ -48,10 +48,7 @@ pub(crate) async fn bearer_call<B: Serialize, T: DeserializeOwned>(
     body: Option<&B>,
     session: &Session,
 ) -> Result<T, Error> {
-    with_bearer(inner, session, true, |data| async move {
-        call(inner, route, query, body, Some(&data.token)).await
-    })
-    .await
+    bearer_call_at(inner, route, route.path, query, body, session).await
 }
 
 /// Like [`bearer_call`], with `path` (from `expand_path`) in place of the

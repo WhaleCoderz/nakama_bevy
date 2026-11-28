@@ -47,6 +47,13 @@ impl SocketEventReceiver {
 
 #[derive(SystemParam)]
 pub(crate) struct SocketWriters<'w> {
+    core: CoreWriters<'w>,
+    chat_stream: ChatStreamWriters<'w>,
+    party: PartyWriters<'w>,
+}
+
+#[derive(SystemParam)]
+struct CoreWriters<'w> {
     connected: MessageWriter<'w, SocketConnected>,
     disconnected: MessageWriter<'w, SocketDisconnected>,
     error: MessageWriter<'w, SocketError>,
@@ -55,10 +62,18 @@ pub(crate) struct SocketWriters<'w> {
     matchmaker: MessageWriter<'w, MatchmakerMatched>,
     notifications: MessageWriter<'w, NotificationsReceived>,
     status_presence: MessageWriter<'w, StatusPresenceChanged>,
+}
+
+#[derive(SystemParam)]
+struct ChatStreamWriters<'w> {
     channel_message: MessageWriter<'w, ChannelMessageReceived>,
     channel_presence: MessageWriter<'w, ChannelPresenceChanged>,
     stream_data: MessageWriter<'w, StreamDataReceived>,
     stream_presence: MessageWriter<'w, StreamPresenceChanged>,
+}
+
+#[derive(SystemParam)]
+struct PartyWriters<'w> {
     party: MessageWriter<'w, PartyJoined>,
     party_leader: MessageWriter<'w, PartyLeaderChanged>,
     party_close: MessageWriter<'w, PartyClosed>,
@@ -71,6 +86,22 @@ pub(crate) struct SocketWriters<'w> {
 
 impl SocketWriters<'_> {
     fn write(&mut self, event: RealtimeEvent) {
+        let unhandled = self
+            .core
+            .write(event)
+            .and_then(|event| self.chat_stream.write(event))
+            .and_then(|event| self.party.write(event));
+        if unhandled.is_some() {
+            // A fixed string: an event's `Debug` may carry what must not be logged.
+            warn!("realtime: skipping an event the plugin does not forward");
+        }
+    }
+}
+
+impl CoreWriters<'_> {
+    /// Writes the event's message, or hands the event back if it is not this
+    /// area's.
+    fn write(&mut self, event: RealtimeEvent) -> Option<RealtimeEvent> {
         match event {
             RealtimeEvent::Connected => {
                 self.connected.write(SocketConnected);
@@ -96,6 +127,17 @@ impl SocketWriters<'_> {
             RealtimeEvent::StatusPresence(m) => {
                 self.status_presence.write(StatusPresenceChanged(m));
             }
+            other => return Some(other),
+        }
+        None
+    }
+}
+
+impl ChatStreamWriters<'_> {
+    /// Writes the event's message, or hands the event back if it is not this
+    /// area's.
+    fn write(&mut self, event: RealtimeEvent) -> Option<RealtimeEvent> {
+        match event {
             RealtimeEvent::ChannelMessage(m) => {
                 self.channel_message.write(ChannelMessageReceived(m));
             }
@@ -108,6 +150,17 @@ impl SocketWriters<'_> {
             RealtimeEvent::StreamPresence(m) => {
                 self.stream_presence.write(StreamPresenceChanged(m));
             }
+            other => return Some(other),
+        }
+        None
+    }
+}
+
+impl PartyWriters<'_> {
+    /// Writes the event's message, or hands the event back if it is not this
+    /// area's.
+    fn write(&mut self, event: RealtimeEvent) -> Option<RealtimeEvent> {
+        match event {
             RealtimeEvent::Party(m) => {
                 self.party.write(PartyJoined(m));
             }
@@ -132,9 +185,9 @@ impl SocketWriters<'_> {
             RealtimeEvent::PartyUpdate(m) => {
                 self.party_update.write(PartyUpdated(m));
             }
-            // A fixed string: an event's `Debug` may carry what must not be logged.
-            _ => warn!("realtime: skipping an event the plugin does not forward"),
+            other => return Some(other),
         }
+        None
     }
 }
 

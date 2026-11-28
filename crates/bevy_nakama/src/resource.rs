@@ -104,26 +104,6 @@ impl Plugin for NakamaPlugin {
             .insert_resource(Nakama(client))
             .add_message::<SessionRefreshed>()
             .add_message::<AppLifecycle>()
-            .add_message::<SocketConnected>()
-            .add_message::<SocketDisconnected>()
-            .add_message::<SocketError>()
-            .add_message::<MatchDataReceived>()
-            .add_message::<MatchPresenceChanged>()
-            .add_message::<MatchmakerMatched>()
-            .add_message::<NotificationsReceived>()
-            .add_message::<StatusPresenceChanged>()
-            .add_message::<ChannelMessageReceived>()
-            .add_message::<ChannelPresenceChanged>()
-            .add_message::<StreamDataReceived>()
-            .add_message::<StreamPresenceChanged>()
-            .add_message::<PartyJoined>()
-            .add_message::<PartyLeaderChanged>()
-            .add_message::<PartyClosed>()
-            .add_message::<PartyJoinRequested>()
-            .add_message::<PartyMatchmakerTicketReceived>()
-            .add_message::<PartyDataReceived>()
-            .add_message::<PartyPresenceChanged>()
-            .add_message::<PartyUpdated>()
             .add_systems(
                 PreUpdate,
                 (
@@ -134,5 +114,29 @@ impl Plugin for NakamaPlugin {
                 )
                     .in_set(NakamaSystems),
             );
+        register_realtime_messages(app);
     }
+}
+
+fn register_realtime_messages(app: &mut App) {
+    app.add_message::<SocketConnected>()
+        .add_message::<SocketDisconnected>()
+        .add_message::<SocketError>()
+        .add_message::<MatchDataReceived>()
+        .add_message::<MatchPresenceChanged>()
+        .add_message::<MatchmakerMatched>()
+        .add_message::<NotificationsReceived>()
+        .add_message::<StatusPresenceChanged>()
+        .add_message::<ChannelMessageReceived>()
+        .add_message::<ChannelPresenceChanged>()
+        .add_message::<StreamDataReceived>()
+        .add_message::<StreamPresenceChanged>()
+        .add_message::<PartyJoined>()
+        .add_message::<PartyLeaderChanged>()
+        .add_message::<PartyClosed>()
+        .add_message::<PartyJoinRequested>()
+        .add_message::<PartyMatchmakerTicketReceived>()
+        .add_message::<PartyDataReceived>()
+        .add_message::<PartyPresenceChanged>()
+        .add_message::<PartyUpdated>();
 }
