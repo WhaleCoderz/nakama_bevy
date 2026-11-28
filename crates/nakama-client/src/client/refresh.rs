@@ -2,7 +2,7 @@
 //! refreshes automatically (single-flight, with one retry after a 401).
 
 use super::Inner;
-use super::request::{call, call_at, call_unit};
+use super::request::{call, call_at, call_unit, call_unit_at};
 use crate::routes::Route;
 use crate::session::now_unix;
 use crate::{Error, Session, SessionData, api, routes};
@@ -75,8 +75,21 @@ pub(crate) async fn bearer_call_unit<B: Serialize>(
     body: Option<&B>,
     session: &Session,
 ) -> Result<(), Error> {
+    bearer_call_unit_at(inner, route, route.path, query, body, session).await
+}
+
+/// Like [`bearer_call_unit`], with `path` (from `expand_path`) in place of the
+/// route's, for routes with path parameters.
+pub(crate) async fn bearer_call_unit_at<B: Serialize>(
+    inner: &Inner,
+    route: &Route,
+    path: &str,
+    query: &[(&str, String)],
+    body: Option<&B>,
+    session: &Session,
+) -> Result<(), Error> {
     with_bearer(inner, session, true, |data| async move {
-        call_unit(inner, route, query, body, Some(&data.token)).await
+        call_unit_at(inner, route, path, query, body, Some(&data.token)).await
     })
     .await
 }

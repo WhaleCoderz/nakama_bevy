@@ -48,7 +48,20 @@ pub(crate) async fn call_unit<B: Serialize>(
     body: Option<&B>,
     bearer: Option<&str>,
 ) -> Result<(), Error> {
-    execute(inner, route, route.path, query, body, bearer)
+    call_unit_at(inner, route, route.path, query, body, bearer).await
+}
+
+/// Like [`call_unit`], with `path` (from [`expand_path`]) in place of the
+/// route's.
+pub(crate) async fn call_unit_at<B: Serialize>(
+    inner: &Inner,
+    route: &Route,
+    path: &str,
+    query: &[(&str, String)],
+    body: Option<&B>,
+    bearer: Option<&str>,
+) -> Result<(), Error> {
+    execute(inner, route, path, query, body, bearer)
         .await
         .map(drop)
 }
