@@ -51,6 +51,7 @@ Open items from the reviews of the phases so far, from phase 1 to phase 4a (frie
 
 - Consider `clippy::too_many_lines` with `too-many-lines-threshold = 50` in `clippy.toml`, to enforce the function-length rule mechanically.
 - Move `unexpected` and `message_name` out of `socket/matches.rs`, now that chat and party use them too.
+- Nakama `master` fixed the `list_parties` cursor `open` check after 3.42.0 (heroiclabs/nakama#2605). Once a release includes it, bump `tests/server` and revisit the `list_parties` rustdoc warning.
 - `tests/socket_config.rs` `accept()` and `read()` have no timeout.
 - Live pins still missing:
   - `count_multiple` sent live;
