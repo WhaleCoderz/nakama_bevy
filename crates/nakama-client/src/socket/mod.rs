@@ -8,6 +8,7 @@ pub(crate) mod driver;
 mod event;
 mod heartbeat;
 mod matches;
+mod party;
 mod social;
 mod url;
 

@@ -6,9 +6,10 @@ use crate::realtime::{
     Channel, ChannelJoin, ChannelLeave, ChannelMessageAck, ChannelMessageRemove,
     ChannelMessageSend, ChannelMessageUpdate, ChannelPresenceEvent, Envelope, Match, MatchCreate,
     MatchData, MatchDataSend, MatchJoin, MatchLeave, MatchPresenceEvent, MatchmakerAdd,
-    MatchmakerMatched, MatchmakerRemove, MatchmakerTicket, Notifications, Ping, Pong, Status,
-    StatusFollow, StatusPresenceEvent, StatusUnfollow, StatusUpdate, Stream, StreamData,
-    StreamPresenceEvent, UserPresence, envelope, match_join,
+    MatchmakerMatched, MatchmakerRemove, MatchmakerTicket, Notifications, Party, PartyClose,
+    PartyCreate, PartyData, PartyDataSend, PartyJoin, PartyLeave, PartyPresenceEvent, PartyUpdate,
+    Ping, Pong, Status, StatusFollow, StatusPresenceEvent, StatusUnfollow, StatusUpdate, Stream,
+    StreamData, StreamPresenceEvent, UserPresence, envelope, match_join,
 };
 use crate::socket::Protocol;
 use crate::transport::Frame;
@@ -249,6 +250,53 @@ fn every_message() -> Vec<envelope::Message> {
         }),
         M::StreamPresenceEvent(StreamPresenceEvent {
             stream: Some(stream()),
+            joins: vec![presence()],
+            leaves: vec![presence()],
+        }),
+        M::PartyCreate(PartyCreate {
+            open: true,
+            max_size: 4,
+            label: "{}".into(),
+            hidden: true,
+        }),
+        M::PartyJoin(PartyJoin {
+            party_id: "p".into(),
+        }),
+        M::PartyLeave(PartyLeave {
+            party_id: "p".into(),
+        }),
+        M::PartyClose(PartyClose {
+            party_id: "p".into(),
+        }),
+        M::PartyUpdate(PartyUpdate {
+            party_id: "p".into(),
+            label: "{}".into(),
+            open: true,
+            hidden: true,
+        }),
+        M::PartyDataSend(PartyDataSend {
+            party_id: "p".into(),
+            op_code: 7,
+            data: vec![0, 255],
+        }),
+        M::Party(Party {
+            party_id: "p".into(),
+            open: true,
+            hidden: true,
+            max_size: 4,
+            self_: Some(presence()),
+            leader: Some(presence()),
+            presences: vec![presence()],
+            label: "{}".into(),
+        }),
+        M::PartyData(PartyData {
+            party_id: "p".into(),
+            presence: Some(presence()),
+            op_code: 7,
+            data: vec![0, 255],
+        }),
+        M::PartyPresenceEvent(PartyPresenceEvent {
+            party_id: "p".into(),
             joins: vec![presence()],
             leaves: vec![presence()],
         }),

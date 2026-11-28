@@ -129,21 +129,21 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | stream_presence_event | Realtime | onStreamPresence | `RealtimeEvent::StreamPresence` | `tests/realtime_stream.rs::second_member_raises_stream_presence` | done |
 | ping | Realtime | setHeartbeatIntervalMs | `Socket::ping` | `src/socket/driver_tests.rs::idle_interval_sends_one_ping` | done |
 | pong | Realtime | — | `Socket::ping` (reply) | `src/socket/tests.rs::reply_resolves_the_request_with_its_cid` | done |
-| party | Realtime | onParty |  |  | todo |
-| party_create | Realtime | createParty |  |  | todo |
-| party_join | Realtime | joinParty |  |  | todo |
-| party_leave | Realtime | leaveParty |  |  | todo |
+| party | Realtime | onParty | `RealtimeEvent::Party` | `src/socket/party_tests.rs::party_reply_resolves_and_party_push_is_an_event` | done |
+| party_create | Realtime | createParty | `Socket::create_party` | `src/socket/party_tests.rs::create_party_sends_every_field_and_returns_party` | done |
+| party_join | Realtime | joinParty | `Socket::join_party` | `src/socket/party_tests.rs::join_leave_and_close_resolve_on_empty_ack`, `src/socket/party_tests.rs::party_full_is_bad_input` | done |
+| party_leave | Realtime | leaveParty | `Socket::leave_party` | `src/socket/party_tests.rs::join_leave_and_close_resolve_on_empty_ack` | done |
 | party_promote | Realtime | promotePartyMember |  |  | todo |
 | party_leader | Realtime | onPartyLeader |  |  | todo |
 | party_accept | Realtime | acceptPartyMember |  |  | todo |
 | party_remove | Realtime | removePartyMember |  |  | todo |
-| party_close | Realtime | closeParty, onPartyClosed |  |  | todo |
+| party_close | Realtime | closeParty, onPartyClosed | `Socket::close_party`, `RealtimeEvent::PartyClose` | `src/socket/party_tests.rs::party_close_and_update_pushes_are_events` | done |
 | party_join_request_list | Realtime | listPartyJoinRequests |  |  | todo |
 | party_join_request | Realtime | onPartyJoinRequest |  |  | todo |
 | party_matchmaker_add | Realtime | addMatchmakerParty |  |  | todo |
 | party_matchmaker_remove | Realtime | removeMatchmakerParty |  |  | todo |
 | party_matchmaker_ticket | Realtime | onPartyMatchmakerTicket |  |  | todo |
-| party_data | Realtime | onPartyData |  |  | todo |
-| party_data_send | Realtime | sendPartyData |  |  | todo |
-| party_presence_event | Realtime | onPartyPresence |  |  | todo |
-| party_update | Realtime | — |  |  | todo |
+| party_data | Realtime | onPartyData | `RealtimeEvent::PartyData` | `src/socket/codec_tests.rs::every_in_scope_message_round_trips_in_both_protocols` | done |
+| party_data_send | Realtime | sendPartyData | `Socket::send_party_data` | `src/socket/party_tests.rs::send_party_data_is_a_request_with_cid` | done |
+| party_presence_event | Realtime | onPartyPresence | `RealtimeEvent::PartyPresence` | `src/socket/event.rs::tests::from_push_maps_server_pushes_only` | done |
+| party_update | Realtime | — | `Socket::update_party`, `RealtimeEvent::PartyUpdate` | `src/socket/party_tests.rs::update_party_sends_every_field` | done |

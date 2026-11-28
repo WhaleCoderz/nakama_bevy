@@ -1,0 +1,158 @@
+//! Realtime party requests: lifecycle, data and updates.
+//!
+//! Each method builds the proto message with every field, sends it through
+//! [`Socket::request`] and unwraps the typed reply. Party ids have the form
+//! `{uuid}.{node}`; treat them as opaque. Party errors arrive as
+//! [`Error::Realtime`] with `BadInput` and the server's text, for example
+//! `party full`. The server's text never carries a label or party data.
+//!
+//! [`Error::Realtime`]: crate::Error::Realtime
+
+use super::Socket;
+use super::matches::unexpected;
+use crate::Error;
+use crate::realtime::{self, envelope::Message};
+use std::future::Future;
+
+impl Socket {
+    /// Creates a party and returns it, with the user as leader.
+    ///
+    /// `max_size` is 0-256 and the server has no default: **0 makes every
+    /// join fail with "party full"**, so always pass the size you want.
+    /// `label` is the text of a JSON object of at most 2048 bytes; an empty
+    /// label becomes `{}`. `open = true` means joins are accepted
+    /// automatically, and `false` means the leader accepts each one. The
+    /// proto comment says the opposite; this follows the server. A hidden
+    /// party with a non-empty label is rejected.
+    ///
+    /// Counterpart of nakama-cpp `NRtClientInterface::createParty`, which
+    /// takes neither `label` nor `hidden`.
+    pub fn create_party(
+        &self,
+        open: bool,
+        max_size: i32,
+        label: &str,
+        hidden: bool,
+    ) -> impl Future<Output = Result<realtime::Party, Error>> + Send + use<> {
+        let reply = self.request(Message::PartyCreate(realtime::PartyCreate {
+            open,
+            max_size,
+            label: label.to_owned(),
+            hidden,
+        }));
+        async move {
+            match reply.await?.message {
+                Some(Message::Party(party)) => Ok(party),
+                other => Err(unexpected("Party", other)),
+            }
+        }
+    }
+
+    /// Joins the party `party_id`.
+    ///
+    /// The future resolves before the party's snapshot arrives. For an open
+    /// party the snapshot follows as [`RealtimeEvent::Party`]; for a closed
+    /// one the leader must accept the join first. Joining a full party fails
+    /// with "party full".
+    ///
+    /// Counterpart of nakama-cpp `NRtClientInterface::joinParty`.
+    ///
+    /// [`RealtimeEvent::Party`]: super::RealtimeEvent::Party
+    pub fn join_party(
+        &self,
+        party_id: &str,
+    ) -> impl Future<Output = Result<(), Error>> + Send + use<> {
+        let reply = self.request(Message::PartyJoin(realtime::PartyJoin {
+            party_id: party_id.to_owned(),
+        }));
+        async move { reply.await.map(drop) }
+    }
+
+    /// Leaves the party `party_id`.
+    ///
+    /// Any membership change cancels the party's matchmaker tickets.
+    ///
+    /// Counterpart of nakama-cpp `NRtClientInterface::leaveParty`.
+    pub fn leave_party(
+        &self,
+        party_id: &str,
+    ) -> impl Future<Output = Result<(), Error>> + Send + use<> {
+        let reply = self.request(Message::PartyLeave(realtime::PartyLeave {
+            party_id: party_id.to_owned(),
+        }));
+        async move { reply.await.map(drop) }
+    }
+
+    /// Closes the party `party_id` for everyone. Only the leader may.
+    ///
+    /// Members receive [`RealtimeEvent::PartyClose`].
+    ///
+    /// Counterpart of nakama-cpp `NRtClientInterface::closeParty`.
+    ///
+    /// [`RealtimeEvent::PartyClose`]: super::RealtimeEvent::PartyClose
+    pub fn close_party(
+        &self,
+        party_id: &str,
+    ) -> impl Future<Output = Result<(), Error>> + Send + use<> {
+        let reply = self.request(Message::PartyClose(realtime::PartyClose {
+            party_id: party_id.to_owned(),
+        }));
+        async move { reply.await.map(drop) }
+    }
+
+    /// Replaces the party's `label`, `open` and `hidden` together. Only the
+    /// leader may.
+    ///
+    /// Every call sets all three, so leaving `open` as `false` closes the
+    /// party. The rules of [`Socket::create_party`] apply to each value, and
+    /// a hidden party with a non-empty label is rejected. Members receive
+    /// [`RealtimeEvent::PartyUpdate`].
+    ///
+    /// nakama-cpp has no counterpart.
+    ///
+    /// [`RealtimeEvent::PartyUpdate`]: super::RealtimeEvent::PartyUpdate
+    pub fn update_party(
+        &self,
+        party_id: &str,
+        label: &str,
+        open: bool,
+        hidden: bool,
+    ) -> impl Future<Output = Result<(), Error>> + Send + use<> {
+        let reply = self.request(Message::PartyUpdate(realtime::PartyUpdate {
+            party_id: party_id.to_owned(),
+            label: label.to_owned(),
+            open,
+            hidden,
+        }));
+        async move { reply.await.map(drop) }
+    }
+
+    /// Sends `data` under `op_code` to every member of the party except the
+    /// sender.
+    ///
+    /// The sender must be a member. Unlike match data, the server
+    /// acknowledges it, so the future resolves on the ack and reports
+    /// errors such as "party member not found". Members receive
+    /// [`RealtimeEvent::PartyData`].
+    ///
+    /// Counterpart of nakama-cpp `NRtClientInterface::sendPartyData`.
+    ///
+    /// [`RealtimeEvent::PartyData`]: super::RealtimeEvent::PartyData
+    pub fn send_party_data(
+        &self,
+        party_id: &str,
+        op_code: i64,
+        data: &[u8],
+    ) -> impl Future<Output = Result<(), Error>> + Send + use<> {
+        let reply = self.request(Message::PartyDataSend(realtime::PartyDataSend {
+            party_id: party_id.to_owned(),
+            op_code,
+            data: data.to_vec(),
+        }));
+        async move { reply.await.map(drop) }
+    }
+}
+
+#[cfg(test)]
+#[path = "party_tests.rs"]
+mod tests;

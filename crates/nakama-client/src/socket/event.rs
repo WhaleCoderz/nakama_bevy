@@ -57,6 +57,18 @@ pub enum RealtimeEvent {
     ///
     /// Only server code joins a user to a stream.
     StreamPresence(realtime::StreamPresenceEvent),
+    /// The user joined a party; this is its snapshot.
+    ///
+    /// The snapshot omits `hidden` and `label`, which the server leaves out.
+    Party(realtime::Party),
+    /// The leader closed a party the user is in.
+    PartyClose(realtime::PartyClose),
+    /// A member sent data to a party the user is in.
+    PartyData(realtime::PartyData),
+    /// Users joined or left a party the user is in.
+    PartyPresence(realtime::PartyPresenceEvent),
+    /// The leader updated a party the user is in.
+    PartyUpdate(realtime::PartyUpdate),
 }
 
 impl RealtimeEvent {
@@ -73,6 +85,11 @@ impl RealtimeEvent {
             envelope::Message::StatusPresenceEvent(m) => Some(Self::StatusPresence(m)),
             envelope::Message::StreamData(m) => Some(Self::StreamData(m)),
             envelope::Message::StreamPresenceEvent(m) => Some(Self::StreamPresence(m)),
+            envelope::Message::Party(m) => Some(Self::Party(m)),
+            envelope::Message::PartyClose(m) => Some(Self::PartyClose(m)),
+            envelope::Message::PartyData(m) => Some(Self::PartyData(m)),
+            envelope::Message::PartyPresenceEvent(m) => Some(Self::PartyPresence(m)),
+            envelope::Message::PartyUpdate(m) => Some(Self::PartyUpdate(m)),
             _ => None,
         }
     }
@@ -102,6 +119,11 @@ mod tests {
             (M::StatusPresenceEvent(Default::default()), "StatusPresence"),
             (M::StreamData(Default::default()), "StreamData"),
             (M::StreamPresenceEvent(Default::default()), "StreamPresence"),
+            (M::Party(Default::default()), "Party"),
+            (M::PartyClose(Default::default()), "PartyClose"),
+            (M::PartyData(Default::default()), "PartyData"),
+            (M::PartyPresenceEvent(Default::default()), "PartyPresence"),
+            (M::PartyUpdate(Default::default()), "PartyUpdate"),
         ];
         for (message, name) in pushes {
             let event = RealtimeEvent::from_push(message).expect(name);

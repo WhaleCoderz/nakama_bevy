@@ -163,6 +163,7 @@ fn message_name(message: &Message) -> &'static str {
         Message::Match(_) => "Match",
         Message::MatchmakerTicket(_) => "MatchmakerTicket",
         Message::Error(_) => "Error",
+        Message::Party(_) => "Party",
         Message::Rpc(_) => "Rpc",
         Message::Status(_) => "Status",
         _ => "another message",
