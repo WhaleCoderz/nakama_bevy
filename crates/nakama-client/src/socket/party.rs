@@ -30,8 +30,15 @@ impl Socket {
     /// The returned `party_id` is opaque. Failures arrive as
     /// [`Error::Realtime`] with `BadInput`.
     ///
+    /// On Nakama 3.42 the creator also receives the party's snapshot as
+    /// [`RealtimeEvent::Party`], right after this future resolves, and its
+    /// own join as [`RealtimeEvent::PartyPresence`].
+    ///
     /// Counterpart of nakama-cpp `NRtClientInterface::createParty`, which
     /// takes neither `label` nor `hidden`.
+    ///
+    /// [`RealtimeEvent::Party`]: super::RealtimeEvent::Party
+    /// [`RealtimeEvent::PartyPresence`]: super::RealtimeEvent::PartyPresence
     pub fn create_party(
         &self,
         open: bool,
@@ -60,7 +67,10 @@ impl Socket {
     /// one the leader must accept the join first. Other members' party data
     /// and presence events can arrive before the snapshot, so a game that
     /// builds its party state from the snapshot must buffer or tolerate
-    /// them. Any membership change cancels the party's matchmaker tickets.
+    /// them. Every member also receives its own join as a
+    /// [`RealtimeEvent::PartyPresence`], although the snapshot already lists
+    /// it, so do not add it twice. Any membership change cancels the party's
+    /// matchmaker tickets.
     /// `party_id` is opaque. Joining a full party fails with `Error joining
     /// party: party full`; failures arrive as [`Error::Realtime`] with
     /// `BadInput`.
@@ -68,6 +78,7 @@ impl Socket {
     /// Counterpart of nakama-cpp `NRtClientInterface::joinParty`.
     ///
     /// [`RealtimeEvent::Party`]: super::RealtimeEvent::Party
+    /// [`RealtimeEvent::PartyPresence`]: super::RealtimeEvent::PartyPresence
     pub fn join_party(
         &self,
         party_id: &str,

@@ -7,9 +7,10 @@ use bevy::window::AppLifecycle;
 use bevy_nakama::nakama_client::realtime::{self, Envelope, envelope::Message as Wire};
 use bevy_nakama::prelude::*;
 use nakama_client::testing::{FakeHttpTransport, FakeSocketTransport, fake_jwt, json_response};
-use nakama_client::{Client, ClientConfig};
+use nakama_client::{Client, ClientConfig, RealtimeEvent};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tokio::sync::broadcast::{Receiver, error::TryRecvError};
 
 const FAR_FUTURE: i64 = 4_102_444_800;
 
@@ -84,27 +85,14 @@ fn harness_with(config: SocketConfig) -> Harness {
         MinimalPlugins,
         NakamaPlugin::from_client(client.clone()).with_socket(socket.clone()),
     ));
-    app.init_resource::<Seen<SocketConnected>>()
-        .init_resource::<Seen<SocketDisconnected>>()
-        .init_resource::<Seen<SocketError>>()
-        .init_resource::<Seen<MatchDataReceived>>()
-        .init_resource::<Seen<MatchPresenceChanged>>()
-        .init_resource::<Seen<MatchmakerMatched>>()
-        .init_resource::<Seen<NotificationsReceived>>()
-        .init_resource::<Seen<StatusPresenceChanged>>()
-        .add_systems(
-            Update,
-            (
-                collect::<SocketConnected>,
-                collect::<SocketDisconnected>,
-                collect::<SocketError>,
-                collect::<MatchDataReceived>,
-                collect::<MatchPresenceChanged>,
-                collect::<MatchmakerMatched>,
-                collect::<NotificationsReceived>,
-                collect::<StatusPresenceChanged>,
-            ),
-        );
+    track::<SocketConnected>(&mut app);
+    track::<SocketDisconnected>(&mut app);
+    track::<SocketError>(&mut app);
+    track::<MatchDataReceived>(&mut app);
+    track::<MatchPresenceChanged>(&mut app);
+    track::<MatchmakerMatched>(&mut app);
+    track::<NotificationsReceived>(&mut app);
+    track::<StatusPresenceChanged>(&mut app);
     track::<ChannelMessageReceived>(&mut app);
     track::<ChannelPresenceChanged>(&mut app);
     track::<StreamDataReceived>(&mut app);
@@ -379,6 +367,19 @@ impl<S: Subscriber> Layer<S> for WarnCapture {
     }
 }
 
+/// Returns once `probe` has yielded the last pushed event, so the driver has
+/// broadcast every earlier one too.
+fn wait_for_party_update(probe: &mut Receiver<RealtimeEvent>) {
+    for _ in 0..400 {
+        match probe.try_recv() {
+            Ok(RealtimeEvent::PartyUpdate(_)) => return,
+            Ok(_) | Err(TryRecvError::Lagged(_)) => {}
+            Err(_) => std::thread::sleep(Duration::from_millis(5)),
+        }
+    }
+    panic!("the probe never saw the last event");
+}
+
 #[test]
 fn lagging_receiver_logs_a_warning_and_keeps_forwarding() {
     let warnings = Arc::new(Mutex::new(Vec::new()));
@@ -394,15 +395,16 @@ fn lagging_receiver_logs_a_warning_and_keeps_forwarding() {
         ..SocketConfig::default()
     });
     connect(&mut h);
+    let mut probe = h.socket.events();
     for _ in 0..4 {
         h.fake
             .push(reply("", Wire::Notifications(Default::default())));
     }
     h.fake
         .push(reply("", Wire::PartyUpdate(Default::default())));
-    // No update runs while the driver broadcasts all five events, so the
-    // two-slot receiver falls behind. This only gives the driver time to drain.
-    std::thread::sleep(Duration::from_millis(200));
+    // No app update runs until the driver has broadcast all five events, so
+    // the plugin's two-slot receiver falls behind.
+    wait_for_party_update(&mut probe);
     update_until(&mut h.app, |app| seen::<PartyUpdated>(app) == 1);
 
     let warnings = warnings.lock().unwrap();

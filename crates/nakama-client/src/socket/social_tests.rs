@@ -1,24 +1,11 @@
 //! Unit tests of the RPC, status and notification messages, against the fake
 //! socket transport.
 
-use super::super::test_support::{Fixture, envelope, fixture, session};
+use super::super::test_support::{connected, envelope, fixture, session};
 use crate::realtime::{self, envelope::Message};
 use crate::{Error, RealtimeErrorCode, RealtimeEvent, api};
 use std::collections::HashMap;
 use std::time::Duration;
-
-/// A connected socket whose fake answers every request with `reply`.
-async fn connected(reply: impl Fn() -> Option<Message> + Send + Sync + 'static) -> Fixture {
-    let f = fixture();
-    f.fake.on_send(move |sent| {
-        vec![realtime::Envelope {
-            cid: sent.cid.clone(),
-            message: reply(),
-        }]
-    });
-    f.socket.connect(&session(), true).await.unwrap();
-    f
-}
 
 fn presence(user_id: &str) -> realtime::UserPresence {
     realtime::UserPresence {

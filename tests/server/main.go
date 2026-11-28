@@ -267,8 +267,8 @@ func rpcCreateGroup(ctx context.Context, logger runtime.Logger, db *sql.DB, nk r
 	return string(resp), nil
 }
 
-// streamMode is the stream mode the test RPCs use. Nakama reserves 0-9, so
-// this is a custom mode.
+// streamMode is the stream mode the test RPCs use. Nakama's built-in stream modes are 0-7,
+// so this is a custom mode.
 const streamMode = 100
 
 // rpcStreamJoin joins the calling session to the stream labelled by the

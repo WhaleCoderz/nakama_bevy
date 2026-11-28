@@ -25,7 +25,10 @@ fn prelude_and_reexport_cover_common_client_types() {
     ));
     assert!(creds.player_id.is_empty() && import.email && update.username.is_none());
     assert!(payload.fields.is_empty());
+}
 
+#[test]
+fn prelude_covers_socket_types() {
     let config = SocketConfig::default();
     let info = DisconnectInfo {
         code: 1000,
@@ -38,8 +41,13 @@ fn prelude_and_reexport_cover_common_client_types() {
         RealtimeErrorCode::from_i32(4),
         RealtimeErrorCode::MatchNotFound
     );
+    let _ = std::any::type_name::<(NakamaSocket, SocketError)>();
+    assert_eq!(ChannelType::Room, ChannelType::Room);
+}
+
+#[test]
+fn prelude_covers_every_realtime_message() {
     let _ = std::any::type_name::<(
-        NakamaSocket,
         SocketError,
         MatchDataReceived,
         MatchPresenceChanged,
@@ -61,5 +69,4 @@ fn prelude_and_reexport_cover_common_client_types() {
             PartyUpdated,
         ),
     )>();
-    assert_eq!(ChannelType::Room, ChannelType::Room);
 }

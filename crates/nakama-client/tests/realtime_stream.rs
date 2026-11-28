@@ -5,34 +5,12 @@
 
 mod common;
 
-use common::{connected_socket, next_event, no_event, unique};
+use common::{Member, QUIET, member, next_event, no_event, unique};
 use nakama_client::realtime::{StreamData, StreamPresenceEvent};
-use nakama_client::{Protocol, RealtimeEvent, Session, Socket};
-use std::time::Duration;
-use tokio::sync::broadcast::Receiver;
+use nakama_client::{Protocol, RealtimeEvent};
 
 /// The stream mode the test module's RPCs use.
 const MODE: i32 = 100;
-
-/// How long a test waits to be sure an event does not arrive.
-const QUIET: Duration = Duration::from_secs(2);
-
-/// A user with a connected socket, subscribed to its events from the start.
-struct Member {
-    session: Session,
-    socket: Socket,
-    events: Receiver<RealtimeEvent>,
-}
-
-async fn member(protocol: Protocol) -> Member {
-    let (_client, session, socket) = connected_socket(protocol).await;
-    let events = socket.events();
-    Member {
-        session,
-        socket,
-        events,
-    }
-}
 
 impl Member {
     /// Joins this user's session to stream `label`.

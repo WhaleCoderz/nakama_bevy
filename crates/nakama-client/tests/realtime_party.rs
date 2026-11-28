@@ -3,22 +3,18 @@
 
 mod common;
 
-use common::{assert_api_error_message, connected_socket, next_event, no_event, unique};
+use common::{
+    Member, QUIET, assert_api_error_message, member, next_event, no_event, unique, user_ids,
+};
 use nakama_client::api;
 use nakama_client::realtime::{
     MatchmakerMatched, Party, PartyClose, PartyMatchmakerTicket, PartyPresenceEvent, UserPresence,
     matchmaker_matched,
 };
-use nakama_client::{
-    Client, Error, GrpcCode, Protocol, RealtimeErrorCode, RealtimeEvent, Session, Socket,
-};
+use nakama_client::{Error, GrpcCode, Protocol, RealtimeErrorCode, RealtimeEvent, Socket};
 use std::collections::HashMap;
 use std::fmt::Debug;
 use std::time::{Duration, Instant};
-use tokio::sync::broadcast::Receiver;
-
-/// How long a test waits to be sure an event does not arrive.
-const QUIET: Duration = Duration::from_secs(2);
 
 /// How long a test polls `list_parties` for a new party. The server indexes
 /// parties about once a second.
@@ -29,25 +25,6 @@ const POLL: Duration = Duration::from_millis(200);
 
 /// The label `update_party` sets.
 const DUO: &str = r#"{"mode":"duo"}"#;
-
-/// A user with a connected socket, subscribed to its events from the start.
-struct Member {
-    client: Client,
-    session: Session,
-    socket: Socket,
-    events: Receiver<RealtimeEvent>,
-}
-
-async fn member(protocol: Protocol) -> Member {
-    let (client, session, socket) = connected_socket(protocol).await;
-    let events = socket.events();
-    Member {
-        client,
-        session,
-        socket,
-        events,
-    }
-}
 
 impl Member {
     fn user_id(&self) -> String {
@@ -111,11 +88,6 @@ impl Member {
         })
         .await;
     }
-}
-
-/// The user ids in `presences`, in order.
-fn user_ids(presences: &[UserPresence]) -> Vec<&str> {
-    presences.iter().map(|p| p.user_id.as_str()).collect()
 }
 
 /// Asserts `Error::Realtime` with `BadInput` and exactly `message`.

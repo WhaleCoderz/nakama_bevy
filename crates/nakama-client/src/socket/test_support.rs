@@ -8,6 +8,7 @@ use crate::client::fixtures::{
 use crate::realtime::envelope::Message;
 use crate::testing::{FakeHttpTransport, FakeSocketTransport, json_response};
 use crate::{Client, Session};
+use std::time::Duration;
 
 pub(super) struct Fixture {
     pub(super) http: Arc<FakeHttpTransport>,
@@ -51,4 +52,33 @@ pub(super) fn envelope(cid: &str, message: Message) -> Envelope {
         cid: cid.into(),
         message: Some(message),
     }
+}
+
+/// A connected socket whose fake answers every request with `reply`.
+pub(super) async fn connected(
+    reply: impl Fn() -> Option<Message> + Send + Sync + 'static,
+) -> Fixture {
+    let f = fixture();
+    f.fake.on_send(move |sent| {
+        vec![realtime::Envelope {
+            cid: sent.cid.clone(),
+            message: reply(),
+        }]
+    });
+    f.socket.connect(&session(), true).await.unwrap();
+    f
+}
+
+/// The first event `pick` accepts, within five seconds.
+pub(super) async fn next_event<T>(f: &mut Fixture, pick: impl Fn(RealtimeEvent) -> Option<T>) -> T {
+    let wait = async {
+        loop {
+            if let Some(got) = pick(f.events.recv().await.unwrap()) {
+                return got;
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(5), wait)
+        .await
+        .expect("no matching event")
 }

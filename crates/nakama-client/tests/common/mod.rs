@@ -2,6 +2,7 @@
 
 #![allow(dead_code)] // each test binary uses a different subset
 
+use nakama_client::realtime::UserPresence;
 use nakama_client::{
     AuthOptions, Client, ClientConfig, Error, GrpcCode, Protocol, RealtimeEvent, Session, Socket,
     SocketConfig,
@@ -150,4 +151,31 @@ pub async fn no_event<T>(
     if tokio::time::timeout(within, wait).await.is_ok() {
         panic!("an unexpected realtime event arrived within {within:?}");
     }
+}
+
+/// How long a test waits to be sure an event does not arrive.
+pub const QUIET: Duration = Duration::from_secs(2);
+
+/// A user with a connected socket, subscribed to its events from the start.
+pub struct Member {
+    pub client: Client,
+    pub session: Session,
+    pub socket: Socket,
+    pub events: broadcast::Receiver<RealtimeEvent>,
+}
+
+pub async fn member(protocol: Protocol) -> Member {
+    let (client, session, socket) = connected_socket(protocol).await;
+    let events = socket.events();
+    Member {
+        client,
+        session,
+        socket,
+        events,
+    }
+}
+
+/// The user ids in `presences`, in order.
+pub fn user_ids(presences: &[UserPresence]) -> Vec<&str> {
+    presences.iter().map(|p| p.user_id.as_str()).collect()
 }

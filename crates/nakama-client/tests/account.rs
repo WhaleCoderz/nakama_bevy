@@ -3,8 +3,8 @@
 
 mod common;
 
-use common::{assert_api_error, assert_api_error_message, client, device_session, unique};
-use nakama_client::{AuthOptions, GrpcCode, api};
+use common::{assert_api_error_message, client, device_session, unique};
+use nakama_client::{AuthOptions, Error, GrpcCode, api};
 use std::collections::HashMap;
 
 #[tokio::test]
@@ -107,5 +107,16 @@ async fn delete_account_then_get_account_fails() {
     client.delete_account(&session).await.unwrap();
     let result = client.get_account(&session).await;
 
-    assert_api_error(result, 404, GrpcCode::NotFound);
+    // Nakama 3.42 records the delete to the second. A token issued in an
+    // earlier second is then rejected, and the refresh-and-retry fails too:
+    // 401. A token issued in the same second stays valid: 404.
+    match result {
+        Err(Error::Api { status: 401, .. }) => assert_api_error_message(
+            result,
+            401,
+            GrpcCode::Unauthenticated,
+            "Refresh token invalid or expired.",
+        ),
+        other => assert_api_error_message(other, 404, GrpcCode::NotFound, "Account not found."),
+    }
 }

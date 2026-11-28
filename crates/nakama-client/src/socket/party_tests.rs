@@ -1,26 +1,12 @@
 //! Unit tests of the party lifecycle, data and update requests, against the
 //! fake socket transport.
 
-use super::super::test_support::{Fixture, fixture, session};
+use super::super::test_support::{Fixture, connected, fixture, next_event, session};
 use crate::realtime::{self, envelope::Message};
 use crate::{Error, RealtimeErrorCode, RealtimeEvent};
 use std::collections::HashMap;
-use std::time::Duration;
 
 const PARTY: &str = "p1.nakama";
-
-/// A connected socket whose fake answers every request with `reply`.
-async fn connected(reply: impl Fn() -> Option<Message> + Send + Sync + 'static) -> Fixture {
-    let f = fixture();
-    f.fake.on_send(move |sent| {
-        vec![realtime::Envelope {
-            cid: sent.cid.clone(),
-            message: reply(),
-        }]
-    });
-    f.socket.connect(&session(), true).await.unwrap();
-    f
-}
 
 fn party() -> realtime::Party {
     realtime::Party {
@@ -36,19 +22,6 @@ fn sent_envelope(f: &Fixture) -> realtime::Envelope {
 }
 
 /// Waits for the first event `pick` accepts.
-async fn next_event<T>(f: &mut Fixture, pick: impl Fn(RealtimeEvent) -> Option<T>) -> T {
-    let wait = async {
-        loop {
-            if let Some(got) = pick(f.events.recv().await.unwrap()) {
-                return got;
-            }
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(5), wait)
-        .await
-        .expect("no matching event")
-}
-
 #[tokio::test]
 async fn create_party_sends_every_field_and_returns_party() {
     let reply = party();

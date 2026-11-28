@@ -35,8 +35,14 @@ pub enum RealtimeEvent {
     /// The server pushed an error that belongs to no request.
     Error(realtime::Error),
     /// A message was posted, edited or removed in a chat channel the user is in.
+    ///
+    /// `code` is 0 for a new message, 1 for an edit and 2 for a removal, whose
+    /// `content` is `{}`. The sender also receives its own messages.
     ChannelMessage(api::ChannelMessage),
     /// Users joined or left a chat channel the user is in.
+    ///
+    /// A visible joiner also receives its own join, while a hidden joiner
+    /// receives none.
     ChannelPresence(realtime::ChannelPresenceEvent),
     /// Data was sent to a match the user is in.
     MatchData(realtime::MatchData),
@@ -56,18 +62,29 @@ pub enum RealtimeEvent {
     /// Users joined or left a stream the user is in.
     ///
     /// Only server code joins a user to a stream.
+    /// A visible joiner also receives its own join. A hidden member's joins
+    /// and leaves raise no event, but a hidden member still receives the
+    /// stream's data and presence events.
     StreamPresence(realtime::StreamPresenceEvent),
     /// The user joined a party; this is its snapshot.
     ///
     /// The snapshot omits `hidden` and `label`, which the server leaves out.
     /// The party's [`RealtimeEvent::PartyData`] and
     /// [`RealtimeEvent::PartyPresence`] events can arrive before it.
+    ///
+    /// On Nakama 3.42 the creator of a party also receives this event, right
+    /// after [`Socket::create_party`] resolves.
+    ///
+    /// [`Socket::create_party`]: super::Socket::create_party
     Party(realtime::Party),
     /// The leader closed a party the user is in, or removed the user from it.
     PartyClose(realtime::PartyClose),
     /// A member sent data to a party the user is in.
     PartyData(realtime::PartyData),
     /// Users joined or left a party the user is in.
+    ///
+    /// Every member also receives its own join, even though the party's
+    /// snapshot already lists it, so do not add it twice.
     PartyPresence(realtime::PartyPresenceEvent),
     /// The leader updated a party the user is in.
     PartyUpdate(realtime::PartyUpdate),

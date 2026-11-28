@@ -1,6 +1,6 @@
 //! Unit tests of the chat requests, against the fake socket transport.
 
-use super::super::test_support::{Fixture, envelope, fixture, session};
+use super::super::test_support::{Fixture, connected, envelope, fixture, session};
 use super::ChannelType;
 use crate::realtime::{self, envelope::Message};
 use crate::{Error, RealtimeErrorCode};
@@ -9,19 +9,6 @@ use std::collections::HashMap;
 
 const CHANNEL: &str = "2...lobby";
 const CONTENT: &str = r#"{"msg":"hi"}"#;
-
-/// A connected socket whose fake answers every request with `reply`.
-async fn connected(reply: impl Fn() -> Option<Message> + Send + Sync + 'static) -> Fixture {
-    let f = fixture();
-    f.fake.on_send(move |sent| {
-        vec![realtime::Envelope {
-            cid: sent.cid.clone(),
-            message: reply(),
-        }]
-    });
-    f.socket.connect(&session(), true).await.unwrap();
-    f
-}
 
 fn ack() -> Option<Message> {
     Some(Message::ChannelMessageAck(realtime::ChannelMessageAck {

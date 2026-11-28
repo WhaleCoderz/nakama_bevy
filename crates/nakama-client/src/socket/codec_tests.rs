@@ -73,19 +73,8 @@ fn protobuf_uses_binary_frames_and_round_trips() {
     assert_eq!(decode(Protocol::Protobuf, &frame).unwrap(), env);
 }
 
-fn every_message() -> Vec<envelope::Message> {
+fn connection_messages() -> Vec<envelope::Message> {
     use envelope::Message as M;
-    let matched = |id| MatchmakerMatched {
-        ticket: "t".into(),
-        users: vec![MatchmakerUser {
-            presence: Some(presence()),
-            party_id: "p".into(),
-            string_properties: [("k".into(), "v".into())].into(),
-            numeric_properties: [("n".into(), 1.5)].into(),
-        }],
-        self_: Some(MatchmakerUser::default()),
-        id: Some(id),
-    };
     vec![
         M::Ping(Ping {}),
         M::Pong(Pong {}),
@@ -99,6 +88,26 @@ fn every_message() -> Vec<envelope::Message> {
             payload: "{}".into(),
             http_key: "key".into(),
         }),
+        M::Notifications(Notifications {
+            notifications: vec![Notification {
+                id: "n".into(),
+                subject: "s".into(),
+                content: "{}".into(),
+                code: 2,
+                sender_id: "u".into(),
+                create_time: Some(pbjson_types::Timestamp {
+                    seconds: 1,
+                    nanos: 2,
+                }),
+                persistent: true,
+            }],
+        }),
+    ]
+}
+
+fn status_messages() -> Vec<envelope::Message> {
+    use envelope::Message as M;
+    vec![
         M::Status(Status {
             presences: vec![presence()],
         }),
@@ -116,6 +125,12 @@ fn every_message() -> Vec<envelope::Message> {
             joins: vec![presence()],
             leaves: vec![presence()],
         }),
+    ]
+}
+
+fn match_messages() -> Vec<envelope::Message> {
+    use envelope::Message as M;
+    vec![
         M::Match(Match {
             match_id: "m".into(),
             authoritative: true,
@@ -152,6 +167,23 @@ fn every_message() -> Vec<envelope::Message> {
             joins: vec![presence()],
             leaves: vec![presence()],
         }),
+    ]
+}
+
+fn matchmaker_messages() -> Vec<envelope::Message> {
+    use envelope::Message as M;
+    let matched = |id| MatchmakerMatched {
+        ticket: "t".into(),
+        users: vec![MatchmakerUser {
+            presence: Some(presence()),
+            party_id: "p".into(),
+            string_properties: [("k".into(), "v".into())].into(),
+            numeric_properties: [("n".into(), 1.5)].into(),
+        }],
+        self_: Some(MatchmakerUser::default()),
+        id: Some(id),
+    };
+    vec![
         M::MatchmakerAdd(MatchmakerAdd {
             min_count: 2,
             max_count: 4,
@@ -164,6 +196,12 @@ fn every_message() -> Vec<envelope::Message> {
         M::MatchmakerRemove(MatchmakerRemove { ticket: "t".into() }),
         M::MatchmakerMatched(matched(MatchedId::MatchId("m".into()))),
         M::MatchmakerMatched(matched(MatchedId::Token("tok".into()))),
+    ]
+}
+
+fn chat_messages() -> Vec<envelope::Message> {
+    use envelope::Message as M;
+    vec![
         M::Channel(Channel {
             id: "c".into(),
             presences: vec![presence()],
@@ -172,15 +210,6 @@ fn every_message() -> Vec<envelope::Message> {
             group_id: "g".into(),
             user_id_one: "u1".into(),
             user_id_two: "u2".into(),
-        }),
-        M::ChannelJoin(ChannelJoin {
-            target: "t".into(),
-            r#type: 2,
-            persistence: Some(BoolValue { value: true }),
-            hidden: Some(BoolValue { value: false }),
-        }),
-        M::ChannelLeave(ChannelLeave {
-            channel_id: "c".into(),
         }),
         M::ChannelMessage(ApiChannelMessage {
             channel_id: "c".into(),
@@ -222,6 +251,30 @@ fn every_message() -> Vec<envelope::Message> {
             user_id_one: "u1".into(),
             user_id_two: "u2".into(),
         }),
+        M::ChannelPresenceEvent(ChannelPresenceEvent {
+            channel_id: "c".into(),
+            joins: vec![presence()],
+            leaves: vec![presence()],
+            room_name: "r".into(),
+            group_id: "g".into(),
+            user_id_one: "u1".into(),
+            user_id_two: "u2".into(),
+        }),
+    ]
+}
+
+fn chat_requests() -> Vec<envelope::Message> {
+    use envelope::Message as M;
+    vec![
+        M::ChannelJoin(ChannelJoin {
+            target: "t".into(),
+            r#type: 2,
+            persistence: Some(BoolValue { value: true }),
+            hidden: Some(BoolValue { value: false }),
+        }),
+        M::ChannelLeave(ChannelLeave {
+            channel_id: "c".into(),
+        }),
         M::ChannelMessageSend(ChannelMessageSend {
             channel_id: "c".into(),
             content: "{}".into(),
@@ -235,15 +288,12 @@ fn every_message() -> Vec<envelope::Message> {
             channel_id: "c".into(),
             message_id: "m".into(),
         }),
-        M::ChannelPresenceEvent(ChannelPresenceEvent {
-            channel_id: "c".into(),
-            joins: vec![presence()],
-            leaves: vec![presence()],
-            room_name: "r".into(),
-            group_id: "g".into(),
-            user_id_one: "u1".into(),
-            user_id_two: "u2".into(),
-        }),
+    ]
+}
+
+fn stream_messages() -> Vec<envelope::Message> {
+    use envelope::Message as M;
+    vec![
         M::StreamData(StreamData {
             stream: Some(stream()),
             sender: Some(presence()),
@@ -255,6 +305,12 @@ fn every_message() -> Vec<envelope::Message> {
             joins: vec![presence()],
             leaves: vec![presence()],
         }),
+    ]
+}
+
+fn party_requests() -> Vec<envelope::Message> {
+    use envelope::Message as M;
+    vec![
         M::PartyCreate(PartyCreate {
             open: true,
             max_size: 4,
@@ -281,6 +337,46 @@ fn every_message() -> Vec<envelope::Message> {
             op_code: 7,
             data: vec![0, 255],
         }),
+        M::PartyJoinRequestList(PartyJoinRequestList {
+            party_id: "p".into(),
+        }),
+    ]
+}
+
+fn party_member_requests() -> Vec<envelope::Message> {
+    use envelope::Message as M;
+    vec![
+        M::PartyPromote(PartyPromote {
+            party_id: "p".into(),
+            presence: Some(presence()),
+        }),
+        M::PartyAccept(PartyAccept {
+            party_id: "p".into(),
+            presence: Some(presence()),
+        }),
+        M::PartyRemove(PartyRemove {
+            party_id: "p".into(),
+            presence: Some(presence()),
+        }),
+        M::PartyMatchmakerAdd(PartyMatchmakerAdd {
+            party_id: "p".into(),
+            min_count: 2,
+            max_count: 4,
+            query: "*".into(),
+            string_properties: [("k".to_string(), "v".to_string())].into(),
+            numeric_properties: [("n".to_string(), 1.5)].into(),
+            count_multiple: Some(Int32Value { value: 2 }),
+        }),
+        M::PartyMatchmakerRemove(PartyMatchmakerRemove {
+            party_id: "p".into(),
+            ticket: "t".into(),
+        }),
+    ]
+}
+
+fn party_events() -> Vec<envelope::Message> {
+    use envelope::Message as M;
+    vec![
         M::Party(Party {
             party_id: "p".into(),
             open: true,
@@ -302,61 +398,37 @@ fn every_message() -> Vec<envelope::Message> {
             joins: vec![presence()],
             leaves: vec![presence()],
         }),
-        M::PartyPromote(PartyPromote {
-            party_id: "p".into(),
-            presence: Some(presence()),
-        }),
         M::PartyLeader(PartyLeader {
             party_id: "p".into(),
             presence: Some(presence()),
-        }),
-        M::PartyAccept(PartyAccept {
-            party_id: "p".into(),
-            presence: Some(presence()),
-        }),
-        M::PartyRemove(PartyRemove {
-            party_id: "p".into(),
-            presence: Some(presence()),
-        }),
-        M::PartyJoinRequestList(PartyJoinRequestList {
-            party_id: "p".into(),
         }),
         M::PartyJoinRequest(PartyJoinRequest {
             party_id: "p".into(),
             presences: vec![presence()],
         }),
-        M::PartyMatchmakerAdd(PartyMatchmakerAdd {
-            party_id: "p".into(),
-            min_count: 2,
-            max_count: 4,
-            query: "*".into(),
-            string_properties: [("k".to_string(), "v".to_string())].into(),
-            numeric_properties: [("n".to_string(), 1.5)].into(),
-            count_multiple: Some(Int32Value { value: 2 }),
-        }),
-        M::PartyMatchmakerRemove(PartyMatchmakerRemove {
-            party_id: "p".into(),
-            ticket: "t".into(),
-        }),
         M::PartyMatchmakerTicket(PartyMatchmakerTicket {
             party_id: "p".into(),
             ticket: "t".into(),
         }),
-        M::Notifications(Notifications {
-            notifications: vec![Notification {
-                id: "n".into(),
-                subject: "s".into(),
-                content: "{}".into(),
-                code: 2,
-                sender_id: "u".into(),
-                create_time: Some(pbjson_types::Timestamp {
-                    seconds: 1,
-                    nanos: 2,
-                }),
-                persistent: true,
-            }],
-        }),
     ]
+}
+
+fn every_message() -> Vec<envelope::Message> {
+    [
+        connection_messages(),
+        status_messages(),
+        match_messages(),
+        matchmaker_messages(),
+        chat_messages(),
+        chat_requests(),
+        stream_messages(),
+        party_requests(),
+        party_member_requests(),
+        party_events(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 #[test]

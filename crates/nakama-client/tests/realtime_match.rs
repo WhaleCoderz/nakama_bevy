@@ -114,7 +114,7 @@ async fn matchmaker_pairs_two_users_and_join_by_token() {
     let room = common::unique("room").replace('-', "");
     let (token_a, token_b) = tokio::join!(matchmake(&a, &room), matchmake(&b, &room));
 
-    assert_eq!(token_a, token_b);
+    assert!(token_a == token_b, "matchmaker tokens differ");
     let (joined_a, joined_b) = tokio::join!(
         a.join_match_by_token(&token_a, HashMap::new()),
         b.join_match_by_token(&token_b, HashMap::new()),

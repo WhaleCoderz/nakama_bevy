@@ -3,14 +3,14 @@
 
 mod common;
 
-use common::{assert_api_error_message, connected_socket, next_event, no_event, unique};
-use nakama_client::api::{ChannelMessage, ChannelMessageList};
-use nakama_client::realtime::{Channel, UserPresence};
-use nakama_client::{
-    ChannelType, Client, Error, GrpcCode, Protocol, RealtimeErrorCode, RealtimeEvent, Session,
-    Socket,
+use common::{
+    Member, QUIET, assert_api_error_message, member, next_event, no_event, unique, user_ids,
 };
-use std::time::Duration;
+use nakama_client::api::{ChannelMessage, ChannelMessageList};
+use nakama_client::realtime::Channel;
+use nakama_client::{
+    ChannelType, Error, GrpcCode, Protocol, RealtimeErrorCode, RealtimeEvent, Socket,
+};
 use tokio::sync::broadcast::Receiver;
 
 /// The content of the first message in each test.
@@ -18,28 +18,6 @@ const HI: &str = r#"{"msg":"hi"}"#;
 
 /// Nakama's `NotificationCodeDmRequest`.
 const DM_REQUEST: i32 = -1;
-
-/// How long a test waits to be sure an event does not arrive.
-const QUIET: Duration = Duration::from_secs(2);
-
-/// A user with a connected socket, subscribed to its events from the start.
-struct Member {
-    client: Client,
-    session: Session,
-    socket: Socket,
-    events: Receiver<RealtimeEvent>,
-}
-
-async fn member(protocol: Protocol) -> Member {
-    let (client, session, socket) = connected_socket(protocol).await;
-    let events = socket.events();
-    Member {
-        client,
-        session,
-        socket,
-        events,
-    }
-}
 
 impl Member {
     /// Lists the history of `channel_id` as this user, with the server's
@@ -92,11 +70,6 @@ async fn next_message(events: &mut Receiver<RealtimeEvent>, code: i32) -> Channe
         _ => None,
     })
     .await
-}
-
-/// The user ids in `presences`, in order.
-fn user_ids(presences: &[UserPresence]) -> Vec<&str> {
-    presences.iter().map(|p| p.user_id.as_str()).collect()
 }
 
 /// The message ids in `list`, in order.
@@ -156,7 +129,7 @@ async fn json_chat_round_trip() {
 #[tokio::test]
 #[ignore = "needs Nakama server: cargo xtask itest"]
 async fn edit_and_remove_arrive_with_codes() {
-    let (a, mut b, channel) = two_in_room(Protocol::Protobuf, &unique("room")).await;
+    let (mut a, mut b, channel) = two_in_room(Protocol::Protobuf, &unique("room")).await;
     let sent = a.socket.write_chat_message(&channel.id, HI).await.unwrap();
     next_message(&mut b.events, 0).await;
     let edit = r#"{"msg":"edited"}"#;
@@ -171,6 +144,10 @@ async fn edit_and_remove_arrive_with_codes() {
     assert_eq!(update.message_id, sent.message_id);
     assert_eq!(update.content, edit);
     assert_eq!(edited.code.map(|c| c.value), Some(1));
+    // The sender's own edit comes back to it too.
+    let own_update = next_message(&mut a.events, 1).await;
+    assert_eq!(own_update.message_id, sent.message_id);
+    assert_eq!(own_update.content, edit);
 
     let removed = a
         .socket
@@ -182,6 +159,9 @@ async fn edit_and_remove_arrive_with_codes() {
     assert_eq!(removal.message_id, sent.message_id);
     assert_eq!(removal.content, "{}");
     assert_eq!(removed.code.map(|c| c.value), Some(2));
+    let own_removal = next_message(&mut a.events, 2).await;
+    assert_eq!(own_removal.message_id, sent.message_id);
+    assert_eq!(own_removal.content, "{}");
 }
 
 #[tokio::test]
