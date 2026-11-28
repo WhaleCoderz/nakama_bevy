@@ -1,6 +1,6 @@
 # Follow-ups
 
-Open items from the reviews of PRs #1 and #2 (phases 1 and 2) and of phase 3a (the realtime socket). They live here until they are filed as GitHub issues. Remove an item when it ships or moves to an issue.
+Open items from the reviews of the phases so far, from phase 1 to phase 4a (friends, groups and notifications). They live here until they are filed as GitHub issues. Remove an item when it ships or moves to an issue.
 
 ## Phase 4 (social and data, REST RPC)
 
@@ -8,11 +8,12 @@ Open items from the reviews of PRs #1 and #2 (phases 1 and 2) and of phase 3a (t
 
 ## Phase 4a leftovers (friends, groups, notifications)
 
-- Nakama 3.42 `ListFriendsOfFriends` cursor paging skips the entries of every referrer except the cursor's. It is a server defect (v3.42.0 `server/core_friend.go:384`). Warn about it in the client rustdoc and suggest one page with a limit up to 100. Draft an upstream issue for the maintainer to file.
-- Nakama 3.42 `ListGroups` with both `open` and `lang_tag` set orders by `(state, edge_count, lang_tag, id) DESC`, but its cursor compares a differently ordered tuple ascending (v3.42.0 `server/core_group.go:1745-1762`). Paging that filter combination can skip or repeat groups. It is a server defect. Add a rustdoc warning and draft an upstream issue.
+- Draft the upstream issue for the maintainer to file: Nakama 3.42 `ListFriendsOfFriends` cursor paging skips the entries of every referrer except the cursor's (v3.42.0 `server/core_friend.go:384`). The client rustdoc already warns about it.
+- Draft the upstream issue for the maintainer to file: Nakama 3.42 `ListGroups` with `open` and `lang_tag` set orders by `(state, edge_count, lang_tag, id) DESC`, but its cursor compares a differently ordered tuple ascending (v3.42.0 `server/core_group.go:1745-1762`). The client rustdoc already warns about it.
 - `list_group_users` takes the proto's typed `State` enum, which stops at 3 (join request). The 3.42 server also accepts `state=4` and then lists banned users, which the typed filter cannot express. Decide before 1.0 whether to expose it.
-- `create_group` with a `lang_tag` longer than about 25 characters gets a 500 from the server. The limit is not pinned or documented.
+- `create_group` and `update_group` with a `lang_tag` longer than 18 characters get a 500 from the server. `lang_tag` is `VARCHAR(18)` (v3.42.0 `migrate/sql/20180103142001_initial_schema.sql:186`), and the server checks no length before the INSERT. The limit is not pinned or documented.
 - The codegen wrapper mapping (`xtask/src/codegen.rs`) has a comment about the 64-bit wrappers' JSON form only. `BytesValue` and string-encoded numbers also differ from proto3 JSON, and no guard would catch a proto bump that starts using one in a JSON body. Consider an xtask check or a golden-bytes protobuf test, since today only the live itest would catch a wire change.
+- No live test sends a wrapper `Some(false)` over the JSON socket. The live JSON-protocol tests do not exercise a presence case, so today only the unit tests cover it.
 
 ## Phase 4b (purchases)
 
@@ -35,6 +36,7 @@ Open items from the reviews of PRs #1 and #2 (phases 1 and 2) and of phase 3a (t
 - Decide whether to rename the Bevy `MatchmakerMatched` message so it matches its siblings' suffix style.
 - Consider a typed `list_parties` cursor that carries its own `limit`, `open` and `query`, so a mismatched reuse cannot happen through this crate.
 - Verify the socket's dial race on Windows and macOS.
+- `Client::list_groups` takes six positional `Option`s (`name`, `lang_tag`, `members`, `open`, `limit`, `cursor`), so a swapped `members` and `limit`, or `name` and `lang_tag`, compiles silently. Consider a filter struct before 1.0.
 
 ## xtask (low priority)
 
