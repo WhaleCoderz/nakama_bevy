@@ -65,19 +65,6 @@ async fn invite_accept_and_states() {
     let list = client.list_friends(&a, None, None, None).await.unwrap();
     assert_eq!(list.friends[0].metadata, "{}");
 
-    // The invitee declines by deleting; both lists are empty, and the
-    // inviter may invite again.
-    client
-        .delete_friends(&b, &[&a.user_id()], &[])
-        .await
-        .unwrap();
-    assert!(friends(&client, &a, None).await.is_empty());
-    assert!(friends(&client, &b, None).await.is_empty());
-    client
-        .add_friends(&a, &[&b.user_id()], &[], None)
-        .await
-        .unwrap();
-
     // Accepting is adding back, here by username.
     client
         .add_friends(&b, &[], &[&a.username()], None)
@@ -90,6 +77,35 @@ async fn invite_accept_and_states() {
     assert_eq!(
         friends(&client, &b, None).await,
         [(a.user_id(), State::Friend)]
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn invitee_declines_by_deleting_and_may_be_invited_again() {
+    let client = client();
+    let (a, b) = (device_session(&client).await, device_session(&client).await);
+    client
+        .add_friends(&a, &[&b.user_id()], &[], None)
+        .await
+        .unwrap();
+
+    // Deleting an invite as the invitee declines it: both lists are empty.
+    client
+        .delete_friends(&b, &[&a.user_id()], &[])
+        .await
+        .unwrap();
+    assert!(friends(&client, &a, None).await.is_empty());
+    assert!(friends(&client, &b, None).await.is_empty());
+
+    // The inviter may invite again.
+    client
+        .add_friends(&a, &[&b.user_id()], &[], None)
+        .await
+        .unwrap();
+    assert_eq!(
+        friends(&client, &b, None).await,
+        [(a.user_id(), State::InviteReceived)]
     );
 }
 
