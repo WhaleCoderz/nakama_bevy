@@ -31,8 +31,9 @@ impl Client {
     ///
     /// The creator is the first member, so the new group's `edge_count` is 1.
     /// Checked against Nakama 3.42:
-    /// - an empty `name` is refused with 400 `Group name must be set.`, and a
-    ///   `name` another group has with 409 `Group name is in use.`;
+    /// - an empty `name` is refused with 400 `InvalidArgument` `Group name
+    ///   must be set.`, and a `name` another group has with 409
+    ///   `AlreadyExists` `Group name is in use.`;
     /// - a `max_count` of 0 means the server default of 100, and a negative
     ///   one is refused with 400 `Group max count must be >= 1 when set.`.
     ///
@@ -68,7 +69,7 @@ impl Client {
     ///   `Group ID must be set.`, so the client does not check it. A
     ///   malformed one gets 400 `Group ID must be a valid ID.`.
     ///
-    /// nakama-cpp: `updateGroup` (which has no `lang_tag`).
+    /// nakama-cpp: `updateGroup`.
     pub fn update_group(
         &self,
         session: &Session,
@@ -87,7 +88,8 @@ impl Client {
 
     /// Deletes a group.
     ///
-    /// Only the superadmin may delete it. An admin, a member, an outsider, an
+    /// Only a superadmin may delete it, any superadmin of the group and not
+    /// only its creator (3.42 `core_group.go`). An admin, a member, an outsider, an
     /// unknown group and an already deleted group all get 400
     /// `Group not found or you're not allowed to delete.` (an
     /// `InvalidArgument`, not a not-found). After a delete the group is gone
@@ -121,7 +123,7 @@ impl Client {
     ///   404 `Group not found.`, and a malformed id gets 400
     ///   `Group ID must be a valid ID.`;
     /// - an empty `group_id` makes the path `/v2/group//join`, which the
-    ///   server answers 501 `Method Not Allowed`.
+    ///   server answers 501 `Unimplemented` `Method Not Allowed`.
     ///
     /// nakama-cpp: `joinGroup`.
     pub fn join_group(
@@ -158,21 +160,34 @@ impl Client {
     /// Checked against Nakama 3.42:
     /// - `name` cannot be combined with `lang_tag`, `members` or `open`: 400
     ///   `name filter cannot be combined with any other filter`. The other
-    ///   three combine freely;
-    /// - `name` matches the whole name, ignoring case, also beyond ASCII
-    ///   (`"CLÃ"` finds `Clã`). `%` matches any run of characters and `_` any
-    ///   one character (`"Cl_"` finds `Clã`), in the middle of `name` too,
-    ///   and leading `%` and spaces are dropped. Accents are not folded:
-    ///   `"Cla"` does not find `Clã`;
+    ///   three combine (but see the paging caveat below);
+    /// - `name` matches the whole name, ignoring case (`ILIKE`). Beyond
+    ///   ASCII that depends on the database locale: the test server's
+    ///   PostgreSQL with `en_US.utf8` finds `Clã` with `"CLÃ"`, and a C
+    ///   collation or CockroachDB may not. `%` matches any run of characters
+    ///   and `_` any one character (`"Cl_"` finds `Clã`), in the middle of
+    ///   `name` too, and leading `%` and spaces are dropped. Accents are not
+    ///   folded: `"Cla"` does not find `Clã`;
     /// - `members` is a maximum: it keeps groups with at most that many
     ///   members, so `Some(1)` finds a group with only its creator;
     /// - `limit` is 1 to 100, and anything else is refused with 400
     ///   `Invalid limit - limit must be between 1 and 100.`. With `None` a
     ///   page holds **one** group. Unlike the member lists, the page size
     ///   defaults to 1;
-    /// - names come in name order, and `cursor` of the last page is empty;
-    /// - a `cursor` the server did not issue gets 500
+    /// - the order depends on the filters. Only the `name` filter lists in
+    ///   name order. With no filter, groups come by update time, member
+    ///   count and id, and the other combinations order by role, language,
+    ///   member count or update time and id, some of them descending
+    ///   (`core_group.go:1725-1848`). The `cursor` of the last page is empty;
+    /// - a `cursor` the server did not issue gets 500 `Internal`
     ///   `Error while trying to list groups.`.
+    ///
+    /// **Paging can lose or repeat groups in Nakama 3.42** when `open` and
+    /// `lang_tag` are set and `members` is not: the cursor clause of that
+    /// combination does not match its `ORDER BY` (`core_group.go:1745-1762`),
+    /// so the next page can skip or repeat groups. Read one page with `limit`
+    /// up to 100, or set `members` too. The other combinations page
+    /// completely.
     ///
     /// nakama-cpp: `listGroups` (which has no `lang_tag`, `members` or
     /// `open`).

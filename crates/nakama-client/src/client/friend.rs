@@ -115,8 +115,9 @@ impl Client {
     /// Empty slices send no query key; a request that names nobody is
     /// accepted and does nothing. Deleting a user who is not in the list is
     /// accepted too, including a well-formed id of no user and unknown
-    /// usernames (unlike add and block, which reject only unknown usernames
-    /// with 400). A malformed or nil id gets 400 "Invalid user ID".
+    /// usernames (unlike add and block, which reject a request whose only
+    /// targets are unknown usernames with 400). A malformed or nil id gets
+    /// 400 "Invalid user ID".
     /// Deleting a `Blocked` user removes the entry.
     ///
     /// nakama-cpp: `deleteFriends`.
@@ -135,8 +136,10 @@ impl Client {
     /// `None` lists every state. `cursor` is the `cursor` of an earlier page.
     /// The server accepts a `limit` of 1 to 1000; anything else gets 400
     /// `InvalidArgument` "Invalid limit - limit must be between 1 and
-    /// 1000.". The last page carries an empty cursor, with no extra empty
-    /// page after it.
+    /// 1000.". With `None` a page holds up to 1000 friends (3.42
+    /// `api_friend.go`). The last page carries an empty cursor, with no
+    /// extra empty page after it. A `cursor` the server did not issue gets
+    /// 400 `InvalidArgument` "Cursor is invalid.".
     ///
     /// nakama-cpp: `listFriends`.
     pub fn list_friends(
@@ -166,8 +169,23 @@ impl Client {
     /// time.
     ///
     /// Each entry carries the user and, in `referrer`, the id of the friend
-    /// of the caller who leads to them. `cursor` is the `cursor` of an
-    /// earlier page, empty on the last one.
+    /// of the caller who leads to them. A user reached through two friends is
+    /// listed once per referrer (`core_friend.go` loops over the friends and
+    /// lists each one's friends). `cursor` is the `cursor` of an earlier
+    /// page, empty on the last one.
+    ///
+    /// The server accepts a `limit` of 1 to 100, not the 1 to 1000 of
+    /// [`Client::list_friends`]: anything else gets 400 `InvalidArgument`
+    /// "Invalid limit - limit must be between 1 and 100.". With `None` a page
+    /// holds up to 10 entries. A `cursor` the server did not issue gets 400
+    /// `InvalidArgument` "Cursor is invalid.".
+    ///
+    /// **Paging loses entries in Nakama 3.42.** Once a cursor is given, the
+    /// server processes only the cursor's referrer and skips the entries of
+    /// every later referrer, yet the pages still end with an empty cursor
+    /// (from the 3.42 source, `core_friend.go:384`; observed live with a
+    /// small `limit`). Read one page with `limit` up to 100 instead of
+    /// following the cursor.
     ///
     /// nakama-cpp: none.
     pub fn list_friends_of_friends(
@@ -192,14 +210,22 @@ impl Client {
 
     /// Imports the Facebook friends of the account `token` belongs to.
     ///
-    /// From the 3.42 server source (the test server has no Facebook
-    /// configuration to exercise a real import): `reset: Some(true)` first
-    /// removes every friend and pending invite of the caller, in both
-    /// directions, except blocked users, so the import replaces the list
-    /// instead of adding to it. The server must be configured for Facebook. A rejected token gets 401
-    /// `Unauthenticated` "Could not authenticate Facebook profile."; as with
-    /// the link methods, the client returns it without refreshing the session
-    /// and resending.
+    /// A real import needs a real Facebook user token: the server checks the
+    /// token with the Facebook Graph API and has no Facebook configuration
+    /// to set. A rejected token gets 401 `Unauthenticated` "Could not
+    /// authenticate Facebook profile."; as with the link methods, the client
+    /// returns it without refreshing the session and resending.
+    ///
+    /// `reset: Some(true)` removes every friend and pending invite of the
+    /// caller, in both directions, except blocked users, so the import
+    /// replaces the list instead of adding to it. The reset runs only after
+    /// Facebook accepts the token, in the same transaction, so a rejected
+    /// token leaves the friend list as it was (checked live; the reset
+    /// itself is from the 3.42 source, `core_authenticate.go`).
+    ///
+    /// `vars` are sent with the token, but the 3.42 core never reads them.
+    /// The Before and After runtime hooks of the server receive the whole
+    /// request, `vars` included.
     ///
     /// nakama-cpp: `importFacebookFriends`.
     pub fn import_facebook_friends(
@@ -218,14 +244,22 @@ impl Client {
 
     /// Imports the Steam friends of the account `token` belongs to.
     ///
-    /// From the 3.42 server source (the test server has no Steam
-    /// configuration to exercise a real import): `reset: Some(true)` first
-    /// removes every friend and pending invite of the caller, in both
-    /// directions, except blocked users, so the import replaces the list
-    /// instead of adding to it. The server must be configured for Steam. A server without it answers
-    /// 400 `FailedPrecondition` "Steam authentication is not configured.". A
-    /// 401 is returned without refreshing the session and resending, as with
-    /// the link methods.
+    /// The server must be configured for Steam: one without it answers 400
+    /// `FailedPrecondition` "Steam authentication is not configured." (the
+    /// test server is such a server). A rejected token is a 401, returned
+    /// without refreshing the session and resending, as with the link
+    /// methods.
+    ///
+    /// `reset: Some(true)` removes every friend and pending invite of the
+    /// caller, in both directions, except blocked users, so the import
+    /// replaces the list instead of adding to it. From the 3.42 source
+    /// (`core_authenticate.go`), the reset runs only after the Steam lookup
+    /// succeeds; a private profile counts as having no friends, so it still
+    /// resets.
+    ///
+    /// `vars` are sent with the token, but the 3.42 core never reads them.
+    /// The Before and After runtime hooks of the server receive the whole
+    /// request, `vars` included.
     ///
     /// nakama-cpp: none.
     pub fn import_steam_friends(
@@ -280,6 +314,7 @@ mod tests {
         let expected = format!("Bearer {}", session.token());
         assert_eq!(request.method, HttpMethod::Post);
         assert_eq!(header(request, "Authorization"), Some(expected.as_str()));
+        assert_eq!(request.body, None);
         assert!(
             request
                 .url
@@ -307,8 +342,42 @@ mod tests {
             [HttpMethod::Post, HttpMethod::Post, HttpMethod::Delete]
         );
         assert_eq!(paths, ["/v2/friend", "/v2/friend/block", "/v2/friend"]);
+        let expected = format!("Bearer {}", session.token());
         for request in &requests {
             assert!(!request.url.contains('?'), "got {}", request.url);
+            assert_eq!(header(request, "Authorization"), Some(expected.as_str()));
+            assert_eq!(request.body, None);
+        }
+    }
+
+    #[tokio::test]
+    async fn block_and_delete_send_ids_and_usernames() {
+        let fake = FakeHttpTransport::new(|_| json_response(200, json!({})));
+        let client = client(&fake);
+        let session = session();
+
+        client
+            .block_friends(&session, &["a", "b"], &["c"])
+            .await
+            .unwrap();
+        client
+            .delete_friends(&session, &["d"], &["e"])
+            .await
+            .unwrap();
+
+        let requests = fake.requests();
+        let expected = format!("Bearer {}", session.token());
+        assert_eq!(requests[0].method, HttpMethod::Post);
+        assert!(
+            requests[0]
+                .url
+                .ends_with("/v2/friend/block?ids=a&ids=b&usernames=c")
+        );
+        assert_eq!(requests[1].method, HttpMethod::Delete);
+        assert!(requests[1].url.ends_with("/v2/friend?ids=d&usernames=e"));
+        for request in &requests {
+            assert_eq!(header(request, "Authorization"), Some(expected.as_str()));
+            assert_eq!(request.body, None);
         }
     }
 
@@ -320,9 +389,10 @@ mod tests {
         });
         let fake = FakeHttpTransport::new(move |_| json_response(200, body.clone()));
 
+        let session = session();
         let list = client(&fake)
             .list_friends(
-                &session(),
+                &session,
                 Some(10),
                 Some(api::friend::State::InviteSent),
                 Some("c1"),
@@ -331,7 +401,10 @@ mod tests {
             .unwrap();
 
         let request = &fake.requests()[0];
+        let expected = format!("Bearer {}", session.token());
         assert_eq!(request.method, HttpMethod::Get);
+        assert_eq!(header(request, "Authorization"), Some(expected.as_str()));
+        assert_eq!(request.body, None);
         assert!(
             request
                 .url
@@ -350,13 +423,17 @@ mod tests {
     async fn list_friends_of_friends_sends_query() {
         let fake = FakeHttpTransport::new(|_| json_response(200, json!({})));
 
+        let session = session();
         client(&fake)
-            .list_friends_of_friends(&session(), Some(5), Some("c"))
+            .list_friends_of_friends(&session, Some(5), Some("c"))
             .await
             .unwrap();
 
         let request = &fake.requests()[0];
+        let expected = format!("Bearer {}", session.token());
         assert_eq!(request.method, HttpMethod::Get);
+        assert_eq!(header(request, "Authorization"), Some(expected.as_str()));
+        assert_eq!(request.body, None);
         assert!(
             request.url.ends_with("/v2/friend/friends?limit=5&cursor=c"),
             "got {}",
@@ -376,18 +453,23 @@ mod tests {
             .await
             .unwrap();
         client
-            .import_steam_friends(&session, "fb-token", vars, Some(false))
+            .import_steam_friends(&session, "steam-token", vars, Some(false))
             .await
             .unwrap();
 
         let requests = fake.requests();
-        let expected = json!({"token": "fb-token", "vars": {"k": "v"}});
+        let bearer = format!("Bearer {}", session.token());
         assert_eq!(requests[0].method, HttpMethod::Post);
         assert!(requests[0].url.ends_with("/v2/friend/facebook?reset=true"));
-        assert_eq!(json_body(&requests[0]), expected);
+        let facebook = json!({"token": "fb-token", "vars": {"k": "v"}});
+        assert_eq!(json_body(&requests[0]), facebook);
         assert_eq!(requests[1].method, HttpMethod::Post);
         assert!(requests[1].url.ends_with("/v2/friend/steam?reset=false"));
-        assert_eq!(json_body(&requests[1]), expected);
+        let steam = json!({"token": "steam-token", "vars": {"k": "v"}});
+        assert_eq!(json_body(&requests[1]), steam);
+        for request in &requests {
+            assert_eq!(header(request, "Authorization"), Some(bearer.as_str()));
+        }
     }
 
     #[tokio::test]

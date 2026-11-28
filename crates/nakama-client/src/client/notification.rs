@@ -9,11 +9,11 @@ use std::future::Future;
 impl Client {
     /// Lists the stored notifications of the user of `session`, oldest first.
     ///
-    /// `limit` is the page size: the server accepts 1 to
-    /// 100 and answers 400 `InvalidArgument` "Invalid limit - limit must be
-    /// between 1 and 100." otherwise. `None` sends no key and the server then
-    /// returns a single notification (3.42 `api_notification.go`, confirmed
-    /// live), so pass a limit to read more than one.
+    /// `limit` is the page size: the server accepts 1 to 100 and answers 400
+    /// `InvalidArgument` "Invalid limit - limit must be between 1 and 100."
+    /// otherwise. `None` sends no key and the server then returns a single
+    /// notification (3.42 `api_notification.go`, confirmed live), so pass a
+    /// limit to read more than one.
     ///
     /// `cacheable_cursor` is the `cacheable_cursor` of an earlier list. The
     /// server then returns only the notifications created after the last one
@@ -27,6 +27,11 @@ impl Client {
     /// A friend request stores a notification for the invited user with code
     /// `-2`, the inviter's id as `sender_id`, the subject "`<username>` wants
     /// to add you as a friend" and the content `{"username": "<username>"}`.
+    ///
+    /// The REST list returns `content` as the database re-serialises it
+    /// (`{"username": "x"}`, with a space), while the realtime push of the
+    /// same notification carries the compact form (`{"username":"x"}`). Parse
+    /// `content` or compare ids, not the text.
     ///
     /// nakama-cpp: `listNotifications`.
     pub fn list_notifications(

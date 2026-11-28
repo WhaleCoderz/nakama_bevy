@@ -64,7 +64,7 @@ impl Client {
     /// - an empty `user_ids` is accepted and does nothing, even for an
     ///   outsider or an unknown group;
     /// - an empty `group_id` makes the path `/v2/group//add`, which the
-    ///   server answers 501 `Method Not Allowed`.
+    ///   server answers 501 `Unimplemented` `Method Not Allowed`.
     ///
     /// nakama-cpp: `addGroupUsers`.
     pub fn add_group_users(
@@ -84,11 +84,12 @@ impl Client {
     /// - a superadmin or an admin may kick, and anyone else gets 404
     ///   `Group not found or permission denied.`;
     /// - a superadmin kicks anyone but oneself: members, requests, admins and
-    ///   other superadmins. An admin kicks only members
-    ///   and join requests: kicking an admin or a superadmin is accepted and
-    ///   changes nothing. Kicking oneself changes nothing;
+    ///   other superadmins. An admin kicks members, join requests and banned
+    ///   users (any user whose state is above admin): kicking an admin or a
+    ///   superadmin is accepted and changes nothing. Kicking oneself changes
+    ///   nothing;
     /// - a kicked user may join again, and kicking a banned user lifts the
-    ///   ban;
+    ///   ban, whether a superadmin or an admin kicks;
     /// - a well-formed id of no user is accepted and changes nothing, and the
     ///   nil id or a malformed id gets 400 `User ID must be a valid ID.`;
     /// - an empty `user_ids` is accepted and does nothing.
@@ -116,8 +117,8 @@ impl Client {
     ///   change nothing. [`Client::kick_group_users`] lifts the ban;
     /// - banning a user who is not in the group changes nothing, so it does
     ///   not keep them out;
-    /// - a superadmin bans anyone but oneself: members, admins and other
-    ///   superadmins. An admin bans only members:
+    /// - a superadmin bans anyone but oneself: members, join requests, admins
+    ///   and other superadmins. An admin bans members and join requests:
     ///   banning an admin or a superadmin is accepted and changes nothing;
     /// - an empty `user_ids` is accepted and does nothing.
     ///
@@ -199,8 +200,8 @@ impl Client {
     ///   banned users;
     /// - `limit` is 1 to 100, and anything else is refused with 400
     ///   `Invalid limit - limit must be between 1 and 100.`. With `None` the
-    ///   page holds up to 100 members (from the 3.42 source; a group holds
-    ///   100 members by default). The `cursor` of the last page is empty;
+    ///   page holds up to 100 members (from the 3.42 source). The `cursor` of
+    ///   the last page is empty;
     /// - a `cursor` the server did not issue gets 400 `Cursor is invalid.`.
     ///
     /// nakama-cpp: `listGroupUsers`.

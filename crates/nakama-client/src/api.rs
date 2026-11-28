@@ -1,6 +1,10 @@
 //! Nakama REST API messages (`nakama.api`), generated from `api.proto`.
 //!
 //! JSON (de)serialization uses proto field names, as the Nakama REST gateway does.
+//!
+//! An optional proto field (a `google.protobuf` wrapper or a proto3 `optional`)
+//! is an `Option<T>`, and `None` means "not sent". `Some(0)`, `Some(false)` and
+//! `Some("")` are sent.
 
 #![allow(missing_docs, clippy::all)]
 
@@ -71,6 +75,19 @@ mod tests {
         assert_eq!(
             serde_json::to_value(request).unwrap(),
             serde_json::json!({"group_id": "g", "name": "", "open": false})
+        );
+        let zero_limit = ListNotificationsRequest {
+            limit: Some(0),
+            ..Default::default()
+        };
+        assert_eq!(
+            serde_json::to_value(zero_limit).unwrap(),
+            serde_json::json!({"limit": 0})
+        );
+        let no_limit = ListNotificationsRequest::default();
+        assert_eq!(
+            serde_json::to_value(no_limit).unwrap(),
+            serde_json::json!({})
         );
         let open: Group = serde_json::from_str(r#"{"id":"g","open":false}"#).unwrap();
         assert_eq!(open.open, Some(false));

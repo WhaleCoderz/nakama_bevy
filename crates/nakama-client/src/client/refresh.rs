@@ -94,11 +94,11 @@ pub(crate) async fn bearer_call_unit_at<B: Serialize>(
     .await
 }
 
-/// Like [`bearer_call_unit`], for link and unlink routes that verify a
-/// third-party credential. Nakama rejects a bad credential with a 401, as it
-/// does a bad session, so a 401 is returned as is: resending would verify the
-/// credential twice and rotate the session's tokens. A token about to expire
-/// is still refreshed first.
+/// Like [`bearer_call_unit`], for routes that verify a third-party
+/// credential: link, unlink and the friend imports. Nakama rejects a bad
+/// credential with a 401, as it does a bad session, so a 401 is returned as
+/// is: resending would verify the credential twice and rotate the session's
+/// tokens. A token about to expire is still refreshed first.
 pub(crate) async fn credential_call_unit<B: Serialize>(
     inner: &Inner,
     route: &Route,
