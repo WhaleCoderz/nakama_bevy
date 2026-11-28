@@ -148,7 +148,7 @@ async fn party_reply_resolves_and_party_push_is_an_event() {
     f.socket.create_party(true, 4, "", false).await.unwrap();
     assert!(
         matches!(f.events.try_recv(), Ok(RealtimeEvent::Connected)),
-        "the reply raised an event"
+        "expected Connected first"
     );
     assert!(f.events.try_recv().is_err(), "the reply raised an event");
 

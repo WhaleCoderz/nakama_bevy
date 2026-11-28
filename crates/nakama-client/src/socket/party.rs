@@ -25,6 +25,9 @@ impl Socket {
     /// proto comment says the opposite; this follows the server. A hidden
     /// party with a non-empty label is rejected.
     ///
+    /// The returned `party_id` is opaque. Failures arrive as
+    /// [`Error::Realtime`] with `BadInput`.
+    ///
     /// Counterpart of nakama-cpp `NRtClientInterface::createParty`, which
     /// takes neither `label` nor `hidden`.
     pub fn create_party(
@@ -52,8 +55,10 @@ impl Socket {
     ///
     /// The future resolves before the party's snapshot arrives. For an open
     /// party the snapshot follows as [`RealtimeEvent::Party`]; for a closed
-    /// one the leader must accept the join first. Joining a full party fails
-    /// with "party full".
+    /// one the leader must accept the join first. Any membership change
+    /// cancels the party's matchmaker tickets. `party_id` is opaque. Joining a
+    /// full party fails with "party full"; failures arrive as
+    /// [`Error::Realtime`] with `BadInput`.
     ///
     /// Counterpart of nakama-cpp `NRtClientInterface::joinParty`.
     ///
@@ -71,6 +76,8 @@ impl Socket {
     /// Leaves the party `party_id`.
     ///
     /// Any membership change cancels the party's matchmaker tickets.
+    /// `party_id` is opaque. Failures arrive as [`Error::Realtime`] with
+    /// `BadInput`.
     ///
     /// Counterpart of nakama-cpp `NRtClientInterface::leaveParty`.
     pub fn leave_party(
@@ -85,7 +92,8 @@ impl Socket {
 
     /// Closes the party `party_id` for everyone. Only the leader may.
     ///
-    /// Members receive [`RealtimeEvent::PartyClose`].
+    /// Members receive [`RealtimeEvent::PartyClose`]. `party_id` is opaque.
+    /// Failures arrive as [`Error::Realtime`] with `BadInput`.
     ///
     /// Counterpart of nakama-cpp `NRtClientInterface::closeParty`.
     ///
@@ -106,7 +114,8 @@ impl Socket {
     /// Every call sets all three, so leaving `open` as `false` closes the
     /// party. The rules of [`Socket::create_party`] apply to each value, and
     /// a hidden party with a non-empty label is rejected. Members receive
-    /// [`RealtimeEvent::PartyUpdate`].
+    /// [`RealtimeEvent::PartyUpdate`]. `party_id` is opaque. Failures arrive
+    /// as [`Error::Realtime`] with `BadInput`.
     ///
     /// nakama-cpp has no counterpart.
     ///
@@ -133,7 +142,8 @@ impl Socket {
     /// The sender must be a member. Unlike match data, the server
     /// acknowledges it, so the future resolves on the ack and reports
     /// errors such as "party member not found". Members receive
-    /// [`RealtimeEvent::PartyData`].
+    /// [`RealtimeEvent::PartyData`]. `party_id` is opaque. Failures arrive as
+    /// [`Error::Realtime`] with `BadInput`.
     ///
     /// Counterpart of nakama-cpp `NRtClientInterface::sendPartyData`.
     ///
