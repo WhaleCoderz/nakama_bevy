@@ -83,7 +83,8 @@ impl Client {
     /// Checked against Nakama 3.42:
     /// - a superadmin or an admin may kick, and anyone else gets 404
     ///   `Group not found or permission denied.`;
-    /// - a superadmin kicks anyone but oneself. An admin kicks only members
+    /// - a superadmin kicks anyone but oneself: members, requests, admins and
+    ///   other superadmins. An admin kicks only members
     ///   and join requests: kicking an admin or a superadmin is accepted and
     ///   changes nothing. Kicking oneself changes nothing;
     /// - a kicked user may join again, and kicking a banned user lifts the
@@ -115,7 +116,8 @@ impl Client {
     ///   change nothing. [`Client::kick_group_users`] lifts the ban;
     /// - banning a user who is not in the group changes nothing, so it does
     ///   not keep them out;
-    /// - a superadmin bans anyone but oneself. An admin bans only members:
+    /// - a superadmin bans anyone but oneself: members, admins and other
+    ///   superadmins. An admin bans only members:
     ///   banning an admin or a superadmin is accepted and changes nothing;
     /// - an empty `user_ids` is accepted and does nothing.
     ///
@@ -142,7 +144,7 @@ impl Client {
     /// - an admin promotes only members, to admin. Promoting an admin is
     ///   accepted and changes nothing;
     /// - a join request is not promoted, and a user never changes their own
-    ///   role;
+    ///   role, even when another superadmin remains;
     /// - a well-formed id of no user is accepted and changes nothing;
     /// - an empty `user_ids` is accepted and does nothing.
     ///
@@ -168,7 +170,8 @@ impl Client {
     /// - each call moves a user one step: superadmin to admin, and admin to
     ///   member. A member stays a member;
     /// - an admin demotes only admins. Demoting a superadmin is accepted and
-    ///   changes nothing, and a user never changes their own role;
+    ///   changes nothing, and a user never changes their own role, even when
+    ///   another superadmin remains;
     /// - a well-formed id of no user is accepted and changes nothing;
     /// - by the 3.42 source (not exercised live), a superadmin is not
     ///   demoted when no other superadmin would remain.

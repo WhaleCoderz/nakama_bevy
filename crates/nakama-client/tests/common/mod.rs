@@ -2,6 +2,11 @@
 
 #![allow(dead_code)] // each test binary uses a different subset
 
+use nakama_client::api::group_user_list::group_user::State;
+use nakama_client::api::user_group_list::user_group;
+use nakama_client::api::{
+    CreateGroupRequest, Group, GroupList, GroupUserList, UpdateGroupRequest, UserGroupList,
+};
 use nakama_client::realtime::UserPresence;
 use nakama_client::{
     AuthOptions, Client, ClientConfig, Error, GrpcCode, Protocol, RealtimeEvent, Session, Socket,
@@ -178,4 +183,140 @@ pub async fn member(protocol: Protocol) -> Member {
 /// The user ids in `presences`, in order.
 pub fn user_ids(presences: &[UserPresence]) -> Vec<&str> {
     presences.iter().map(|p| p.user_id.as_str()).collect()
+}
+
+// Group helpers shared by `tests/groups.rs` and `tests/group_members.rs`.
+
+/// A well-formed id that belongs to no user and no group.
+pub const UNKNOWN_ID: &str = "5b5cc2ae-8f0e-4f8c-9d6a-0d3c2f1e7a22";
+pub const NIL_ID: &str = "00000000-0000-0000-0000-000000000000";
+pub const LIMIT: &str = "Invalid limit - limit must be between 1 and 100.";
+pub const NO_UPDATE: &str = "Group not found or you're not allowed to update.";
+pub const NO_DELETE: &str = "Group not found or you're not allowed to delete.";
+pub const NO_PERMISSION: &str = "Group not found or permission denied.";
+
+/// Asserts a 400 InvalidArgument with `message`.
+pub fn invalid<T: Debug>(result: Result<T, Error>, message: &str) {
+    assert_api_error_message(result, 400, GrpcCode::InvalidArgument, message);
+}
+
+/// Asserts a 404 NotFound with `message`.
+pub fn not_found<T: Debug>(result: Result<T, Error>, message: &str) {
+    assert_api_error_message(result, 404, GrpcCode::NotFound, message);
+}
+
+pub fn request(name: &str, open: bool, max_count: i32) -> CreateGroupRequest {
+    CreateGroupRequest {
+        name: name.to_owned(),
+        open,
+        max_count,
+        lang_tag: "pt".to_owned(),
+        ..Default::default()
+    }
+}
+
+/// An update of `group_id` that sets only the description.
+pub fn rename(group_id: &str) -> UpdateGroupRequest {
+    UpdateGroupRequest {
+        group_id: group_id.to_owned(),
+        description: Some("changed".to_owned()),
+        ..Default::default()
+    }
+}
+
+/// Creates a group as `owner` and returns its id.
+pub async fn create(client: &Client, owner: &Session, name: &str, open: bool, max: i32) -> String {
+    let group = client.create_group(owner, request(name, open, max)).await;
+    group.unwrap().id
+}
+
+#[derive(Clone, Copy)]
+pub enum Act {
+    Add,
+    Kick,
+    Ban,
+    Promote,
+    Demote,
+}
+
+/// `caller` applies `act` to `target` in `group`.
+pub async fn act(
+    client: &Client,
+    caller: &Session,
+    group: &str,
+    act: Act,
+    target: &Session,
+) -> Result<(), Error> {
+    let id = target.user_id();
+    let ids = [id.as_str()];
+    match act {
+        Act::Add => client.add_group_users(caller, group, &ids).await,
+        Act::Kick => client.kick_group_users(caller, group, &ids).await,
+        Act::Ban => client.ban_group_users(caller, group, &ids).await,
+        Act::Promote => client.promote_group_users(caller, group, &ids).await,
+        Act::Demote => client.demote_group_users(caller, group, &ids).await,
+    }
+}
+
+pub async fn page(
+    client: &Client,
+    viewer: &Session,
+    group: &str,
+    limit: Option<i32>,
+    state: Option<State>,
+    cursor: Option<&str>,
+) -> GroupUserList {
+    let list = client.list_group_users(viewer, group, limit, state, cursor);
+    list.await.unwrap()
+}
+
+pub async fn ugroups(
+    client: &Client,
+    viewer: &Session,
+    user: &str,
+    limit: Option<i32>,
+    state: Option<user_group::State>,
+    cursor: Option<&str>,
+) -> UserGroupList {
+    let list = client.list_user_groups(viewer, user, limit, state, cursor);
+    list.await.unwrap()
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn lgroups(
+    client: &Client,
+    viewer: &Session,
+    name: Option<&str>,
+    lang: Option<&str>,
+    members: Option<i32>,
+    open: Option<bool>,
+    limit: Option<i32>,
+    cursor: Option<&str>,
+) -> GroupList {
+    let list = client.list_groups(viewer, name, lang, members, open, limit, cursor);
+    list.await.unwrap()
+}
+
+/// The group named `name`, as `list_groups` finds it by exact name.
+pub async fn find(client: &Client, session: &Session, name: &str) -> Option<Group> {
+    let list = lgroups(client, session, Some(name), None, None, None, None, None).await;
+    list.groups.into_iter().next()
+}
+
+/// Asserts the state of `user` in `group` as `viewer` sees it, `None` when
+/// the member list does not show them.
+pub async fn expect(
+    c: &Client,
+    viewer: &Session,
+    group: &str,
+    user: &Session,
+    want: Option<State>,
+) {
+    let list = page(c, viewer, group, Some(100), None, None).await;
+    let found = list
+        .group_users
+        .iter()
+        .find(|member| member.user.as_ref().unwrap().id == user.user_id());
+    let state = found.map(|member| member.state().expect("a known group state"));
+    assert_eq!(state, want);
 }

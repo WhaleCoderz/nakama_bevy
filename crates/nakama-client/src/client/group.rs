@@ -159,10 +159,11 @@ impl Client {
     /// - `name` cannot be combined with `lang_tag`, `members` or `open`: 400
     ///   `name filter cannot be combined with any other filter`. The other
     ///   three combine freely;
-    /// - `name` matches the whole name, ignoring case. `%` matches any run of
-    ///   characters and `_` any one character, anywhere in `name`, and
-    ///   leading `%` and spaces are dropped (`"Clã"` finds only `Clã`,
-    ///   `"Clã%"` finds every name that starts with it);
+    /// - `name` matches the whole name, ignoring case, also beyond ASCII
+    ///   (`"CLÃ"` finds `Clã`). `%` matches any run of characters and `_` any
+    ///   one character (`"Cl_"` finds `Clã`), in the middle of `name` too,
+    ///   and leading `%` and spaces are dropped. Accents are not folded:
+    ///   `"Cla"` does not find `Clã`;
     /// - `members` is a maximum: it keeps groups with at most that many
     ///   members, so `Some(1)` finds a group with only its creator;
     /// - `limit` is 1 to 100, and anything else is refused with 400
