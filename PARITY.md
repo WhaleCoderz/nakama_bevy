@@ -27,7 +27,7 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | DeleteGroup | REST | deleteGroup | `Client::delete_group` | `tests/groups.rs::delete_group_removes_it` | done |
 | DeleteLeaderboardRecord | REST | deleteLeaderboardRecord |  |  | todo |
 | DeleteNotifications | REST | deleteNotifications | `Client::delete_notifications` | `tests/notifications.rs::delete_removes_it` | done |
-| DeleteStorageObjects | REST | deleteStorageObjects |  |  | todo |
+| DeleteStorageObjects | REST | deleteStorageObjects | `Client::delete_storage_objects` | `tests/storage.rs::delete_respects_version` | done |
 | DeleteTournamentRecord | REST | — |  |  | todo |
 | DemoteGroupUsers | REST | demoteGroupUsers | `Client::demote_group_users` | `tests/group_members.rs::promote_and_demote_move_one_step` | done |
 | Event | REST | — |  |  | todo |
@@ -62,14 +62,14 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | ListMatches | REST | listMatches |  |  | todo |
 | ListNotifications | REST | listNotifications | `Client::list_notifications` | `tests/notifications.rs::friend_request_leaves_a_stored_notification` | done |
 | ListParties | REST | — | `Client::list_parties` | `tests/realtime_party.rs::list_parties_finds_open_by_label_and_never_hidden`, `tests/realtime_party.rs::list_parties_limit_out_of_range_is_invalid`, `tests/realtime_party.rs::list_parties_cursor_pages_only_with_its_own_filters` | done |
-| ListStorageObjects | REST | listStorageObjects |  |  | todo |
+| ListStorageObjects | REST | listStorageObjects | `Client::list_storage_objects` | `tests/storage.rs::list_pages_every_object_once` | done |
 | ListSubscriptions | REST | — |  |  | todo |
 | ListTournamentRecords | REST | listTournamentRecords |  |  | todo |
 | ListTournamentRecordsAroundOwner | REST | listTournamentRecordsAroundOwner |  |  | todo |
 | ListTournaments | REST | listTournaments |  |  | todo |
 | ListUserGroups | REST | listUserGroups | `Client::list_user_groups` | `tests/groups.rs::user_group_list_filters_and_limits` | done |
 | PromoteGroupUsers | REST | promoteGroupUsers | `Client::promote_group_users` | `tests/group_members.rs::promote_and_demote_move_one_step` | done |
-| ReadStorageObjects | REST | readStorageObjects |  |  | todo |
+| ReadStorageObjects | REST | readStorageObjects | `Client::read_storage_objects` | `tests/storage.rs::write_then_read_round_trips` | done |
 | RpcFunc | REST | rpc | `Client::rpc`, `Client::rpc_with_http_key` | `tests/rpc.rs::rpc_echoes_through_the_session`, `tests/rpc.rs::rpc_echoes_through_the_http_key`, `tests/rpc.rs::bad_http_keys_are_rejected` | done |
 | SessionLogout | REST | sessionLogout | `Client::session_logout` | `tests/account.rs::logout_invalidates_refresh` | done |
 | SessionRefresh | REST | authenticateRefresh | `Client::session_refresh` | `tests/account.rs::refresh_returns_new_token` | done |
@@ -95,7 +95,7 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | ValidateSubscriptionApple | REST | — |  |  | todo |
 | ValidateSubscriptionGoogle | REST | — |  |  | todo |
 | WriteLeaderboardRecord | REST | writeLeaderboardRecord |  |  | todo |
-| WriteStorageObjects | REST | writeStorageObjects |  |  | todo |
+| WriteStorageObjects | REST | writeStorageObjects | `Client::write_storage_objects` | `tests/storage.rs::write_then_read_round_trips` | done |
 | WriteTournamentRecord | REST | writeTournamentRecord |  |  | todo |
 | channel | Realtime | joinChat | `Socket::join_chat` | `tests/realtime_chat.rs::room_members_see_presence_and_messages` | done |
 | channel_join | Realtime | joinChat | `Socket::join_chat`, `ChannelType` | `tests/realtime_chat.rs::room_members_see_presence_and_messages`, `tests/realtime_chat.rs::direct_message_join_notifies_the_other_user`, `tests/realtime_chat.rs::group_chat_join` | done |

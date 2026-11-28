@@ -11,6 +11,8 @@
 include!("generated/nakama.api.rs");
 include!("generated/nakama.api.serde.rs");
 
+pub use crate::client::{StoragePermissionRead, StoragePermissionWrite};
+
 #[cfg(test)]
 mod tests {
     use super::*;
