@@ -7,8 +7,8 @@ use crate::realtime::{
     ChannelMessageSend, ChannelMessageUpdate, ChannelPresenceEvent, Envelope, Match, MatchCreate,
     MatchData, MatchDataSend, MatchJoin, MatchLeave, MatchPresenceEvent, MatchmakerAdd,
     MatchmakerMatched, MatchmakerRemove, MatchmakerTicket, Notifications, Ping, Pong, Status,
-    StatusFollow, StatusPresenceEvent, StatusUnfollow, StatusUpdate, UserPresence, envelope,
-    match_join,
+    StatusFollow, StatusPresenceEvent, StatusUnfollow, StatusUpdate, Stream, StreamData,
+    StreamPresenceEvent, UserPresence, envelope, match_join,
 };
 use crate::socket::Protocol;
 use crate::transport::Frame;
@@ -21,6 +21,15 @@ fn presence() -> UserPresence {
         username: "bob".into(),
         persistence: true,
         status: Some(StringValue { value: "hi".into() }),
+    }
+}
+
+fn stream() -> Stream {
+    Stream {
+        mode: 100,
+        subject: "su".into(),
+        subcontext: "sc".into(),
+        label: "l".into(),
     }
 }
 
@@ -231,6 +240,17 @@ fn every_message() -> Vec<envelope::Message> {
             group_id: "g".into(),
             user_id_one: "u1".into(),
             user_id_two: "u2".into(),
+        }),
+        M::StreamData(StreamData {
+            stream: Some(stream()),
+            sender: Some(presence()),
+            data: "d".into(),
+            reliable: true,
+        }),
+        M::StreamPresenceEvent(StreamPresenceEvent {
+            stream: Some(stream()),
+            joins: vec![presence()],
+            leaves: vec![presence()],
         }),
         M::Notifications(Notifications {
             notifications: vec![Notification {

@@ -125,8 +125,8 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | status_presence_event | Realtime | onStatusPresence | `RealtimeEvent::StatusPresence` | `tests/realtime_social.rs::status_follow_update_unfollow` | done |
 | status_unfollow | Realtime | unfollowUsers | `Socket::unfollow_users` | `tests/realtime_social.rs::status_follow_update_unfollow` | done |
 | status_update | Realtime | updateStatus | `Socket::update_status` | `tests/realtime_social.rs::status_follow_update_unfollow` | done |
-| stream_data | Realtime | onStreamData |  |  | todo |
-| stream_presence_event | Realtime | onStreamPresence |  |  | todo |
+| stream_data | Realtime | onStreamData | `RealtimeEvent::StreamData` | `tests/realtime_stream.rs::stream_send_delivers_data` | done |
+| stream_presence_event | Realtime | onStreamPresence | `RealtimeEvent::StreamPresence` | `tests/realtime_stream.rs::second_member_raises_stream_presence` | done |
 | ping | Realtime | setHeartbeatIntervalMs | `Socket::ping` | `src/socket/driver_tests.rs::idle_interval_sends_one_ping` | done |
 | pong | Realtime | — | `Socket::ping` (reply) | `src/socket/tests.rs::reply_resolves_the_request_with_its_cid` | done |
 | party | Realtime | onParty |  |  | todo |

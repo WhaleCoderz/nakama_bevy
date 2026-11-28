@@ -48,6 +48,15 @@ pub enum RealtimeEvent {
     Notifications(realtime::Notifications),
     /// Followed users changed their online status.
     StatusPresence(realtime::StatusPresenceEvent),
+    /// Data was sent to a stream the user is in.
+    ///
+    /// Only server code joins a user to a stream and sends to it.
+    /// `sender` is `None` when the server runtime sent the data.
+    StreamData(realtime::StreamData),
+    /// Users joined or left a stream the user is in.
+    ///
+    /// Only server code joins a user to a stream.
+    StreamPresence(realtime::StreamPresenceEvent),
 }
 
 impl RealtimeEvent {
@@ -62,6 +71,8 @@ impl RealtimeEvent {
             envelope::Message::MatchmakerMatched(m) => Some(Self::MatchmakerMatched(m)),
             envelope::Message::Notifications(m) => Some(Self::Notifications(m)),
             envelope::Message::StatusPresenceEvent(m) => Some(Self::StatusPresence(m)),
+            envelope::Message::StreamData(m) => Some(Self::StreamData(m)),
+            envelope::Message::StreamPresenceEvent(m) => Some(Self::StreamPresence(m)),
             _ => None,
         }
     }
@@ -89,6 +100,8 @@ mod tests {
             ),
             (M::Notifications(Default::default()), "Notifications"),
             (M::StatusPresenceEvent(Default::default()), "StatusPresence"),
+            (M::StreamData(Default::default()), "StreamData"),
+            (M::StreamPresenceEvent(Default::default()), "StreamPresence"),
         ];
         for (message, name) in pushes {
             let event = RealtimeEvent::from_push(message).expect(name);

@@ -68,6 +68,16 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		return fmt.Errorf("register rpc create_group: %w", err)
 	}
 
+	// clientrpc.stream_join — Join the caller's session to a stream.
+	if err := initializer.RegisterRpc("clientrpc.stream_join", rpcStreamJoin); err != nil {
+		return fmt.Errorf("register rpc stream_join: %w", err)
+	}
+
+	// clientrpc.stream_send — Send data to every presence on a stream.
+	if err := initializer.RegisterRpc("clientrpc.stream_send", rpcStreamSend); err != nil {
+		return fmt.Errorf("register rpc stream_send: %w", err)
+	}
+
 	return nil
 }
 
@@ -255,6 +265,60 @@ func rpcCreateGroup(ctx context.Context, logger runtime.Logger, db *sql.DB, nk r
 
 	resp, _ := json.Marshal(map[string]string{"group_id": group.Id})
 	return string(resp), nil
+}
+
+// streamMode is the stream mode the test RPCs use. Nakama reserves 0-9, so
+// this is a custom mode.
+const streamMode = 100
+
+// rpcStreamJoin joins the calling session to the stream labelled by the
+// payload's "label", hidden when "hidden" is true.
+func rpcStreamJoin(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, payload string) (string, error) {
+	var input struct {
+		Label  string `json:"label"`
+		Hidden bool   `json:"hidden"`
+	}
+	if err := json.Unmarshal([]byte(payload), &input); err != nil {
+		return "", runtime.NewError("invalid payload", 3)
+	}
+	if input.Label == "" {
+		return "", runtime.NewError("missing label", 3)
+	}
+
+	userID, ok := ctx.Value(runtime.RUNTIME_CTX_USER_ID).(string)
+	if !ok || userID == "" {
+		return "", runtime.NewError("no user id: call this with a session", 3)
+	}
+	sessionID, ok := ctx.Value(runtime.RUNTIME_CTX_SESSION_ID).(string)
+	if !ok || sessionID == "" {
+		return "", runtime.NewError("no session id: call this over the realtime socket", 3)
+	}
+
+	if _, err := nk.StreamUserJoin(streamMode, "", "", input.Label, userID, sessionID, input.Hidden, false, ""); err != nil {
+		return "", runtime.NewError("failed to join stream: "+err.Error(), 13)
+	}
+	return "", nil
+}
+
+// rpcStreamSend sends the payload's "data" to every presence on the stream
+// labelled by "label".
+func rpcStreamSend(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, payload string) (string, error) {
+	var input struct {
+		Label    string `json:"label"`
+		Data     string `json:"data"`
+		Reliable bool   `json:"reliable"`
+	}
+	if err := json.Unmarshal([]byte(payload), &input); err != nil {
+		return "", runtime.NewError("invalid payload", 3)
+	}
+	if input.Label == "" {
+		return "", runtime.NewError("missing label", 3)
+	}
+
+	if err := nk.StreamSend(streamMode, "", "", input.Label, input.Data, nil, input.Reliable); err != nil {
+		return "", runtime.NewError("failed to send to stream: "+err.Error(), 13)
+	}
+	return "", nil
 }
 
 // --- Authoritative Match Handler ---
