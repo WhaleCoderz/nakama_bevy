@@ -131,3 +131,23 @@ pub async fn next_event<T>(
         .await
         .expect("timed out waiting for a realtime event")
 }
+
+/// Waits `within` and panics if `pick` maps an event to `Some` before then;
+/// other events are skipped.
+pub async fn no_event<T>(
+    events: &mut broadcast::Receiver<RealtimeEvent>,
+    within: Duration,
+    mut pick: impl FnMut(RealtimeEvent) -> Option<T>,
+) {
+    let wait = async {
+        loop {
+            let event = events.recv().await.expect("event channel closed");
+            if pick(event).is_some() {
+                return;
+            }
+        }
+    };
+    if tokio::time::timeout(within, wait).await.is_ok() {
+        panic!("an unexpected realtime event arrived within {within:?}");
+    }
+}

@@ -63,6 +63,11 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		return fmt.Errorf("register rpc session_disconnect: %w", err)
 	}
 
+	// clientrpc.create_group — Create an open group owned by the caller.
+	if err := initializer.RegisterRpc("clientrpc.create_group", rpcCreateGroup); err != nil {
+		return fmt.Errorf("register rpc create_group: %w", err)
+	}
+
 	return nil
 }
 
@@ -223,6 +228,33 @@ func rpcSessionDisconnect(ctx context.Context, logger runtime.Logger, db *sql.DB
 	}
 
 	return "", nil
+}
+
+// rpcCreateGroup creates an open group named by the payload's "name", with
+// the caller as owner and creator, and returns its ID.
+func rpcCreateGroup(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, payload string) (string, error) {
+	var input map[string]string
+	if err := json.Unmarshal([]byte(payload), &input); err != nil {
+		return "", runtime.NewError("invalid payload", 3)
+	}
+
+	name, ok := input["name"]
+	if !ok || name == "" {
+		return "", runtime.NewError("missing name", 3)
+	}
+
+	userID, ok := ctx.Value(runtime.RUNTIME_CTX_USER_ID).(string)
+	if !ok || userID == "" {
+		return "", runtime.NewError("no user id: call this with a session", 3)
+	}
+
+	group, err := nk.GroupCreate(ctx, userID, name, userID, "", "", "", true, nil, 100)
+	if err != nil {
+		return "", runtime.NewError("failed to create group: "+err.Error(), 13)
+	}
+
+	resp, _ := json.Marshal(map[string]string{"group_id": group.Id})
+	return string(resp), nil
 }
 
 // --- Authoritative Match Handler ---
