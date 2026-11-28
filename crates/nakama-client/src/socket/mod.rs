@@ -9,6 +9,7 @@ mod event;
 mod heartbeat;
 mod matches;
 mod party;
+mod party_members;
 mod social;
 mod url;
 

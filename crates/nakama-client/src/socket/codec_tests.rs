@@ -6,10 +6,12 @@ use crate::realtime::{
     Channel, ChannelJoin, ChannelLeave, ChannelMessageAck, ChannelMessageRemove,
     ChannelMessageSend, ChannelMessageUpdate, ChannelPresenceEvent, Envelope, Match, MatchCreate,
     MatchData, MatchDataSend, MatchJoin, MatchLeave, MatchPresenceEvent, MatchmakerAdd,
-    MatchmakerMatched, MatchmakerRemove, MatchmakerTicket, Notifications, Party, PartyClose,
-    PartyCreate, PartyData, PartyDataSend, PartyJoin, PartyLeave, PartyPresenceEvent, PartyUpdate,
-    Ping, Pong, Status, StatusFollow, StatusPresenceEvent, StatusUnfollow, StatusUpdate, Stream,
-    StreamData, StreamPresenceEvent, UserPresence, envelope, match_join,
+    MatchmakerMatched, MatchmakerRemove, MatchmakerTicket, Notifications, Party, PartyAccept,
+    PartyClose, PartyCreate, PartyData, PartyDataSend, PartyJoin, PartyJoinRequest,
+    PartyJoinRequestList, PartyLeader, PartyLeave, PartyMatchmakerAdd, PartyMatchmakerRemove,
+    PartyMatchmakerTicket, PartyPresenceEvent, PartyPromote, PartyRemove, PartyUpdate, Ping, Pong,
+    Status, StatusFollow, StatusPresenceEvent, StatusUnfollow, StatusUpdate, Stream, StreamData,
+    StreamPresenceEvent, UserPresence, envelope, match_join,
 };
 use crate::socket::Protocol;
 use crate::transport::Frame;
@@ -299,6 +301,46 @@ fn every_message() -> Vec<envelope::Message> {
             party_id: "p".into(),
             joins: vec![presence()],
             leaves: vec![presence()],
+        }),
+        M::PartyPromote(PartyPromote {
+            party_id: "p".into(),
+            presence: Some(presence()),
+        }),
+        M::PartyLeader(PartyLeader {
+            party_id: "p".into(),
+            presence: Some(presence()),
+        }),
+        M::PartyAccept(PartyAccept {
+            party_id: "p".into(),
+            presence: Some(presence()),
+        }),
+        M::PartyRemove(PartyRemove {
+            party_id: "p".into(),
+            presence: Some(presence()),
+        }),
+        M::PartyJoinRequestList(PartyJoinRequestList {
+            party_id: "p".into(),
+        }),
+        M::PartyJoinRequest(PartyJoinRequest {
+            party_id: "p".into(),
+            presences: vec![presence()],
+        }),
+        M::PartyMatchmakerAdd(PartyMatchmakerAdd {
+            party_id: "p".into(),
+            min_count: 2,
+            max_count: 4,
+            query: "*".into(),
+            string_properties: [("k".to_string(), "v".to_string())].into(),
+            numeric_properties: [("n".to_string(), 1.5)].into(),
+            count_multiple: Some(Int32Value { value: 2 }),
+        }),
+        M::PartyMatchmakerRemove(PartyMatchmakerRemove {
+            party_id: "p".into(),
+            ticket: "t".into(),
+        }),
+        M::PartyMatchmakerTicket(PartyMatchmakerTicket {
+            party_id: "p".into(),
+            ticket: "t".into(),
         }),
         M::Notifications(Notifications {
             notifications: vec![Notification {

@@ -69,6 +69,12 @@ pub enum RealtimeEvent {
     PartyPresence(realtime::PartyPresenceEvent),
     /// The leader updated a party the user is in.
     PartyUpdate(realtime::PartyUpdate),
+    /// The party has a new leader.
+    PartyLeader(realtime::PartyLeader),
+    /// Users asked to join a closed party the user leads.
+    PartyJoinRequest(realtime::PartyJoinRequest),
+    /// The party started matchmaking; this is the ticket that cancels it.
+    PartyMatchmakerTicket(realtime::PartyMatchmakerTicket),
 }
 
 impl RealtimeEvent {
@@ -90,6 +96,9 @@ impl RealtimeEvent {
             envelope::Message::PartyData(m) => Some(Self::PartyData(m)),
             envelope::Message::PartyPresenceEvent(m) => Some(Self::PartyPresence(m)),
             envelope::Message::PartyUpdate(m) => Some(Self::PartyUpdate(m)),
+            envelope::Message::PartyLeader(m) => Some(Self::PartyLeader(m)),
+            envelope::Message::PartyJoinRequest(m) => Some(Self::PartyJoinRequest(m)),
+            envelope::Message::PartyMatchmakerTicket(m) => Some(Self::PartyMatchmakerTicket(m)),
             _ => None,
         }
     }
@@ -124,6 +133,12 @@ mod tests {
             (M::PartyData(Default::default()), "PartyData"),
             (M::PartyPresenceEvent(Default::default()), "PartyPresence"),
             (M::PartyUpdate(Default::default()), "PartyUpdate"),
+            (M::PartyLeader(Default::default()), "PartyLeader"),
+            (M::PartyJoinRequest(Default::default()), "PartyJoinRequest"),
+            (
+                M::PartyMatchmakerTicket(Default::default()),
+                "PartyMatchmakerTicket",
+            ),
         ];
         for (message, name) in pushes {
             let event = RealtimeEvent::from_push(message).expect(name);
