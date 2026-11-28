@@ -1,12 +1,14 @@
 //! Headless tests for the realtime socket in the Bevy plugin.
 
+use bevy::log::tracing::{self, Event, Subscriber, field::Field};
+use bevy::log::tracing_subscriber::{self, Layer, layer::Context, layer::SubscriberExt};
 use bevy::prelude::*;
 use bevy::window::AppLifecycle;
 use bevy_nakama::nakama_client::realtime::{self, Envelope, envelope::Message as Wire};
 use bevy_nakama::prelude::*;
 use nakama_client::testing::{FakeHttpTransport, FakeSocketTransport, fake_jwt, json_response};
 use nakama_client::{Client, ClientConfig};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const FAR_FUTURE: i64 = 4_102_444_800;
@@ -35,6 +37,11 @@ fn collect<T: Message + Clone>(mut reader: MessageReader<T>, mut seen: ResMut<Se
     seen.0.extend(reader.read().cloned());
 }
 
+fn track<T: Message + Clone>(app: &mut App) {
+    app.init_resource::<Seen<T>>()
+        .add_systems(Update, collect::<T>);
+}
+
 /// A fake server that answers pings and match creates.
 fn fake_server() -> Arc<FakeSocketTransport> {
     let fake = FakeSocketTransport::new(Protocol::Protobuf);
@@ -53,13 +60,18 @@ fn fake_server() -> Arc<FakeSocketTransport> {
 }
 
 fn harness() -> Harness {
+    harness_with(SocketConfig::default())
+}
+
+/// Like [`harness`], with the socket built from `config` and no heartbeat.
+fn harness_with(config: SocketConfig) -> Harness {
     let http = FakeHttpTransport::new(|_| json_response(404, serde_json::json!({})));
     let client = Client::with_transport(ClientConfig::default(), http);
     let fake = fake_server();
     // No heartbeat, so every ping a test counts is one the plugin sent.
     let config = SocketConfig {
         heartbeat_interval: None,
-        ..SocketConfig::default()
+        ..config
     };
     let socket = client.create_socket_with_transport(config, fake.clone());
     let session = Session::restore(
@@ -93,6 +105,18 @@ fn harness() -> Harness {
                 collect::<StatusPresenceChanged>,
             ),
         );
+    track::<ChannelMessageReceived>(&mut app);
+    track::<ChannelPresenceChanged>(&mut app);
+    track::<StreamDataReceived>(&mut app);
+    track::<StreamPresenceChanged>(&mut app);
+    track::<PartyJoined>(&mut app);
+    track::<PartyLeaderChanged>(&mut app);
+    track::<PartyClosed>(&mut app);
+    track::<PartyJoinRequested>(&mut app);
+    track::<PartyMatchmakerTicketReceived>(&mut app);
+    track::<PartyDataReceived>(&mut app);
+    track::<PartyPresenceChanged>(&mut app);
+    track::<PartyUpdated>(&mut app);
     Harness {
         app,
         fake,
@@ -168,6 +192,41 @@ fn each_event_becomes_its_message() {
     assert_eq!(seen::<MatchPresenceChanged>(app), 1);
     assert_eq!(seen::<MatchmakerMatched>(app), 1);
     assert_eq!(seen::<NotificationsReceived>(app), 1);
+}
+
+#[test]
+fn each_chat_party_and_stream_event_becomes_its_message() {
+    let mut h = harness();
+    connect(&mut h);
+    for message in [
+        Wire::ChannelMessage(Default::default()),
+        Wire::ChannelPresenceEvent(Default::default()),
+        Wire::StreamData(Default::default()),
+        Wire::StreamPresenceEvent(Default::default()),
+        Wire::Party(Default::default()),
+        Wire::PartyLeader(Default::default()),
+        Wire::PartyClose(Default::default()),
+        Wire::PartyJoinRequest(Default::default()),
+        Wire::PartyMatchmakerTicket(Default::default()),
+        Wire::PartyData(Default::default()),
+        Wire::PartyPresenceEvent(Default::default()),
+        Wire::PartyUpdate(Default::default()),
+    ] {
+        h.fake.push(reply("", message));
+    }
+    update_until(&mut h.app, |app| seen::<PartyUpdated>(app) == 1);
+    let app = &h.app;
+    assert_eq!(seen::<ChannelMessageReceived>(app), 1);
+    assert_eq!(seen::<ChannelPresenceChanged>(app), 1);
+    assert_eq!(seen::<StreamDataReceived>(app), 1);
+    assert_eq!(seen::<StreamPresenceChanged>(app), 1);
+    assert_eq!(seen::<PartyJoined>(app), 1);
+    assert_eq!(seen::<PartyLeaderChanged>(app), 1);
+    assert_eq!(seen::<PartyClosed>(app), 1);
+    assert_eq!(seen::<PartyJoinRequested>(app), 1);
+    assert_eq!(seen::<PartyMatchmakerTicketReceived>(app), 1);
+    assert_eq!(seen::<PartyDataReceived>(app), 1);
+    assert_eq!(seen::<PartyPresenceChanged>(app), 1);
 }
 
 #[test]
@@ -296,4 +355,63 @@ fn game_system_can_run_after_nakama_systems() {
     h.fake
         .push(reply("", Wire::MatchData(realtime::MatchData::default())));
     update_until(&mut h.app, |app| app.world().resource::<SameFrame>().0);
+}
+
+/// Collects the `message` field of every warning, from any thread.
+struct WarnCapture(Arc<Mutex<Vec<String>>>);
+
+impl<S: Subscriber> Layer<S> for WarnCapture {
+    fn on_event(&self, event: &Event<'_>, _: Context<'_, S>) {
+        if *event.metadata().level() != tracing::Level::WARN {
+            return;
+        }
+        struct Message(String);
+        impl tracing::field::Visit for Message {
+            fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+                if field.name() == "message" {
+                    self.0 = format!("{value:?}");
+                }
+            }
+        }
+        let mut message = Message(String::new());
+        event.record(&mut message);
+        self.0.lock().unwrap().push(message.0);
+    }
+}
+
+#[test]
+fn lagging_receiver_logs_a_warning_and_keeps_forwarding() {
+    let warnings = Arc::new(Mutex::new(Vec::new()));
+    // Global, because Bevy may run the forwarder on any worker thread. This is
+    // the only test in this binary that installs a subscriber.
+    tracing::subscriber::set_global_default(
+        tracing_subscriber::registry().with(WarnCapture(warnings.clone())),
+    )
+    .unwrap();
+
+    let mut h = harness_with(SocketConfig {
+        event_capacity: 2,
+        ..SocketConfig::default()
+    });
+    connect(&mut h);
+    for _ in 0..4 {
+        h.fake
+            .push(reply("", Wire::Notifications(Default::default())));
+    }
+    h.fake
+        .push(reply("", Wire::PartyUpdate(Default::default())));
+    // No update runs while the driver broadcasts all five events, so the
+    // two-slot receiver falls behind. This only gives the driver time to drain.
+    std::thread::sleep(Duration::from_millis(200));
+    update_until(&mut h.app, |app| seen::<PartyUpdated>(app) == 1);
+
+    let warnings = warnings.lock().unwrap();
+    let missed = warnings
+        .iter()
+        .find_map(|w| {
+            w.strip_prefix("missed ")?
+                .strip_suffix(" realtime socket events")
+        })
+        .unwrap_or_else(|| panic!("no lag warning in {warnings:?}"));
+    assert!(missed.parse::<u64>().unwrap() > 0, "{missed}");
 }

@@ -46,5 +46,20 @@ fn prelude_and_reexport_cover_common_client_types() {
         MatchmakerMatched,
         NotificationsReceived,
         StatusPresenceChanged,
+        (
+            ChannelMessageReceived,
+            ChannelPresenceChanged,
+            StreamDataReceived,
+            StreamPresenceChanged,
+            PartyJoined,
+            PartyLeaderChanged,
+            PartyClosed,
+            PartyJoinRequested,
+            PartyMatchmakerTicketReceived,
+            PartyDataReceived,
+            PartyPresenceChanged,
+            PartyUpdated,
+        ),
     )>();
+    assert_eq!(ChannelType::Room, ChannelType::Room);
 }

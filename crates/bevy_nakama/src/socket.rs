@@ -55,6 +55,18 @@ pub(crate) struct SocketWriters<'w> {
     matchmaker: MessageWriter<'w, MatchmakerMatched>,
     notifications: MessageWriter<'w, NotificationsReceived>,
     status_presence: MessageWriter<'w, StatusPresenceChanged>,
+    channel_message: MessageWriter<'w, ChannelMessageReceived>,
+    channel_presence: MessageWriter<'w, ChannelPresenceChanged>,
+    stream_data: MessageWriter<'w, StreamDataReceived>,
+    stream_presence: MessageWriter<'w, StreamPresenceChanged>,
+    party: MessageWriter<'w, PartyJoined>,
+    party_leader: MessageWriter<'w, PartyLeaderChanged>,
+    party_close: MessageWriter<'w, PartyClosed>,
+    party_join_request: MessageWriter<'w, PartyJoinRequested>,
+    party_ticket: MessageWriter<'w, PartyMatchmakerTicketReceived>,
+    party_data: MessageWriter<'w, PartyDataReceived>,
+    party_presence: MessageWriter<'w, PartyPresenceChanged>,
+    party_update: MessageWriter<'w, PartyUpdated>,
 }
 
 impl SocketWriters<'_> {
@@ -83,6 +95,42 @@ impl SocketWriters<'_> {
             }
             RealtimeEvent::StatusPresence(m) => {
                 self.status_presence.write(StatusPresenceChanged(m));
+            }
+            RealtimeEvent::ChannelMessage(m) => {
+                self.channel_message.write(ChannelMessageReceived(m));
+            }
+            RealtimeEvent::ChannelPresence(m) => {
+                self.channel_presence.write(ChannelPresenceChanged(m));
+            }
+            RealtimeEvent::StreamData(m) => {
+                self.stream_data.write(StreamDataReceived(m));
+            }
+            RealtimeEvent::StreamPresence(m) => {
+                self.stream_presence.write(StreamPresenceChanged(m));
+            }
+            RealtimeEvent::Party(m) => {
+                self.party.write(PartyJoined(m));
+            }
+            RealtimeEvent::PartyLeader(m) => {
+                self.party_leader.write(PartyLeaderChanged(m));
+            }
+            RealtimeEvent::PartyClose(m) => {
+                self.party_close.write(PartyClosed(m));
+            }
+            RealtimeEvent::PartyJoinRequest(m) => {
+                self.party_join_request.write(PartyJoinRequested(m));
+            }
+            RealtimeEvent::PartyMatchmakerTicket(m) => {
+                self.party_ticket.write(PartyMatchmakerTicketReceived(m));
+            }
+            RealtimeEvent::PartyData(m) => {
+                self.party_data.write(PartyDataReceived(m));
+            }
+            RealtimeEvent::PartyPresence(m) => {
+                self.party_presence.write(PartyPresenceChanged(m));
+            }
+            RealtimeEvent::PartyUpdate(m) => {
+                self.party_update.write(PartyUpdated(m));
             }
             // A fixed string: an event's `Debug` may carry what must not be logged.
             _ => warn!("realtime: skipping an event the plugin does not forward"),

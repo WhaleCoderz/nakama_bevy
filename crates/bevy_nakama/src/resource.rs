@@ -112,6 +112,18 @@ impl Plugin for NakamaPlugin {
             .add_message::<MatchmakerMatched>()
             .add_message::<NotificationsReceived>()
             .add_message::<StatusPresenceChanged>()
+            .add_message::<ChannelMessageReceived>()
+            .add_message::<ChannelPresenceChanged>()
+            .add_message::<StreamDataReceived>()
+            .add_message::<StreamPresenceChanged>()
+            .add_message::<PartyJoined>()
+            .add_message::<PartyLeaderChanged>()
+            .add_message::<PartyClosed>()
+            .add_message::<PartyJoinRequested>()
+            .add_message::<PartyMatchmakerTicketReceived>()
+            .add_message::<PartyDataReceived>()
+            .add_message::<PartyPresenceChanged>()
+            .add_message::<PartyUpdated>()
             .add_systems(
                 PreUpdate,
                 (

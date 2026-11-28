@@ -10,8 +10,11 @@ mod socket;
 mod task;
 
 pub use realtime_messages::{
-    MatchDataReceived, MatchPresenceChanged, MatchmakerMatched, NotificationsReceived,
-    SocketConnected, SocketDisconnected, SocketError, StatusPresenceChanged,
+    ChannelMessageReceived, ChannelPresenceChanged, MatchDataReceived, MatchPresenceChanged,
+    MatchmakerMatched, NotificationsReceived, PartyClosed, PartyDataReceived, PartyJoinRequested,
+    PartyJoined, PartyLeaderChanged, PartyMatchmakerTicketReceived, PartyPresenceChanged,
+    PartyUpdated, SocketConnected, SocketDisconnected, SocketError, StatusPresenceChanged,
+    StreamDataReceived, StreamPresenceChanged,
 };
 pub use resource::{Nakama, NakamaPlugin};
 pub use session_events::SessionRefreshed;
@@ -25,12 +28,15 @@ pub use nakama_client;
 /// Everything needed to use Nakama from a Bevy app.
 pub mod prelude {
     pub use crate::{
-        MatchDataReceived, MatchPresenceChanged, MatchmakerMatched, Nakama, NakamaCommandsExt,
-        NakamaPlugin, NakamaSocket, NakamaSystems, NakamaTaskDone, NotificationsReceived,
-        SessionRefreshed, SocketConnected, SocketDisconnected, SocketError, StatusPresenceChanged,
+        ChannelMessageReceived, ChannelPresenceChanged, MatchDataReceived, MatchPresenceChanged,
+        MatchmakerMatched, Nakama, NakamaCommandsExt, NakamaPlugin, NakamaSocket, NakamaSystems,
+        NakamaTaskDone, NotificationsReceived, PartyClosed, PartyDataReceived, PartyJoinRequested,
+        PartyJoined, PartyLeaderChanged, PartyMatchmakerTicketReceived, PartyPresenceChanged,
+        PartyUpdated, SessionRefreshed, SocketConnected, SocketDisconnected, SocketError,
+        StatusPresenceChanged, StreamDataReceived, StreamPresenceChanged,
     };
     pub use nakama_client::{
-        AuthOptions, ClientConfig, DisconnectInfo, Error, FacebookImport, GameCenterCredentials,
-        GrpcCode, Protocol, RealtimeErrorCode, Session, SocketConfig,
+        AuthOptions, ChannelType, ClientConfig, DisconnectInfo, Error, FacebookImport,
+        GameCenterCredentials, GrpcCode, Protocol, RealtimeErrorCode, Session, SocketConfig,
     };
 }
