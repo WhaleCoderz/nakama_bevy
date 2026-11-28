@@ -162,67 +162,70 @@ async fn value_must_be_a_json_object() {
     assert!(stored.acks.is_empty());
 }
 
+/// An object with the given permissions.
+fn permitted(
+    collection: &str,
+    key: &str,
+    read: StoragePermissionRead,
+    write: StoragePermissionWrite,
+) -> WriteStorageObject {
+    with_permissions(object(collection, key, "{}"), read, write)
+}
+
 #[tokio::test]
 #[ignore = "needs Nakama server: cargo xtask itest"]
 async fn permissions_control_other_readers() {
+    use StoragePermissionRead::{NoRead, OwnerRead, PublicRead};
+    use StoragePermissionWrite::OwnerWrite;
     let c = client();
     let (a, b) = (device_session(&c).await, device_session(&c).await);
     let col = unique("saves");
-    let public = with_permissions(
-        object(&col, "pub", r#"{"a":1}"#),
-        StoragePermissionRead::PublicRead,
-        StoragePermissionWrite::OwnerWrite,
-    );
-    let owner = with_permissions(
-        object(&col, "own", "{}"),
-        StoragePermissionRead::OwnerRead,
-        StoragePermissionWrite::OwnerWrite,
-    );
-    let hidden = with_permissions(
-        object(&col, "none", "{}"),
-        StoragePermissionRead::NoRead,
-        StoragePermissionWrite::OwnerWrite,
-    );
-    write(
-        &c,
-        &a,
-        vec![public, owner, hidden, object(&col, "default", "{}")],
-    )
-    .await;
+    let public = with_permissions(object(&col, "pub", r#"{"a":1}"#), PublicRead, OwnerWrite);
+    let objects = vec![
+        public,
+        permitted(&col, "own", OwnerRead, OwnerWrite),
+        permitted(&col, "none", NoRead, OwnerWrite),
+        object(&col, "default", "{}"),
+    ];
+    write(&c, &a, objects).await;
 
     let seen = read(&c, &b, &col, "pub", &a).await;
-    assert_eq!(
-        seen[0].permission_read(),
-        Some(StoragePermissionRead::PublicRead)
-    );
-    assert_eq!(
-        seen[0].permission_write(),
-        Some(StoragePermissionWrite::OwnerWrite)
-    );
+    assert_eq!(seen[0].permission_read(), Some(PublicRead));
+    assert_eq!(seen[0].permission_write(), Some(OwnerWrite));
     for key in ["own", "none", "default"] {
         assert!(read(&c, &b, &col, key, &a).await.is_empty(), "{key}");
     }
     assert!(read(&c, &a, &col, "none", &a).await.is_empty());
     let own = read(&c, &a, &col, "default", &a).await;
-    assert_eq!(
-        own[0].permission_read(),
-        Some(StoragePermissionRead::OwnerRead)
-    );
-    assert_eq!(
-        own[0].permission_write(),
-        Some(StoragePermissionWrite::OwnerWrite)
-    );
+    assert_eq!(own[0].permission_read(), Some(OwnerRead));
+    assert_eq!(own[0].permission_write(), Some(OwnerWrite));
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn read_and_write_reject_bad_owners_and_permissions() {
+    let c = client();
+    let a = device_session(&c).await;
+    let col = unique("saves");
+    let public = StoragePermissionRead::PublicRead;
+    write(
+        &c,
+        &a,
+        vec![permitted(
+            &col,
+            "pub",
+            public,
+            StoragePermissionWrite::OwnerWrite,
+        )],
+    )
+    .await;
+
     let no_owner = ReadStorageObjectId {
         user_id: String::new(),
         ..id(&col, "pub", &a)
     };
-    assert!(
-        c.read_storage_objects(&a, vec![no_owner])
-            .await
-            .unwrap()
-            .objects
-            .is_empty()
-    );
+    let found = c.read_storage_objects(&a, vec![no_owner]).await.unwrap();
+    assert!(found.objects.is_empty());
     let bad_owner = ReadStorageObjectId {
         user_id: "zz".to_owned(),
         ..id(&col, "pub", &a)
@@ -270,41 +273,41 @@ async fn no_write_blocks_client_updates() {
     );
 }
 
-#[tokio::test]
-#[ignore = "needs Nakama server: cargo xtask itest"]
-async fn list_pages_every_object_once() {
+/// The most pages a paging loop may fetch before the test fails.
+const MAX_PAGES: usize = 10;
+
+/// Two users and a collection: `a` has public `a`, `b`, `c` and owner-only
+/// `private`; `b` has public `bpub`.
+async fn seeded() -> (Client, Session, Session, String) {
     let c = client();
     let (a, b) = (device_session(&c).await, device_session(&c).await);
     let col = unique("saves");
     let public = |key: &str| {
         let write = StoragePermissionWrite::OwnerWrite;
-        with_permissions(
-            object(&col, key, "{}"),
-            StoragePermissionRead::PublicRead,
-            write,
-        )
+        permitted(&col, key, StoragePermissionRead::PublicRead, write)
     };
-    write(
-        &c,
-        &a,
-        vec![
-            public("a"),
-            public("b"),
-            public("c"),
-            object(&col, "private", "{}"),
-        ],
-    )
-    .await;
+    let mine = vec![
+        public("a"),
+        public("b"),
+        public("c"),
+        object(&col, "private", "{}"),
+    ];
+    write(&c, &a, mine).await;
     write(&c, &b, vec![public("bpub")]).await;
+    (c, a, b, col)
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn list_pages_every_object_once() {
+    let (c, a, _b, col) = seeded().await;
 
     let mut seen = Vec::new();
     let mut cursor = String::new();
-    loop {
+    for _ in 0..MAX_PAGES {
         let after = (!cursor.is_empty()).then_some(cursor.as_str());
-        let page = c
-            .list_storage_objects(&a, &col, None, Some(1), after)
-            .await
-            .unwrap();
+        let page = c.list_storage_objects(&a, &col, None, Some(1), after).await;
+        let page = page.unwrap();
         assert_eq!(page.objects.len(), 1);
         seen.extend(keys(&page).into_iter().map(str::to_owned));
         cursor = page.cursor;
@@ -312,30 +315,30 @@ async fn list_pages_every_object_once() {
             break;
         }
     }
+    assert!(
+        cursor.is_empty(),
+        "the cursor never ran out in {MAX_PAGES} pages"
+    );
     seen.sort_unstable();
     assert_eq!(seen, ["a", "b", "bpub", "c"]);
+}
 
-    let default = c
-        .list_storage_objects(&a, &col, None, None, None)
-        .await
-        .unwrap();
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn list_scopes_objects_by_limit_and_user_id() {
+    let (c, a, b, col) = seeded().await;
+
+    let default = c.list_storage_objects(&a, &col, None, None, None).await;
+    let default = default.unwrap();
     assert_eq!(keys(&default), ["a"]);
     assert!(!default.cursor.is_empty());
-    let mine = c
-        .list_storage_objects(&a, &col, Some(&a.user_id()), Some(100), None)
-        .await
-        .unwrap();
-    assert_eq!(keys(&mine), ["a", "b", "c", "private"]);
-    let theirs = c
-        .list_storage_objects(&b, &col, Some(&a.user_id()), Some(100), None)
-        .await
-        .unwrap();
-    assert_eq!(keys(&theirs), ["a", "b", "c"]);
-    let others = c
-        .list_storage_objects(&a, &col, Some(&b.user_id()), None, None)
-        .await
-        .unwrap();
-    assert_eq!(keys(&others), ["bpub"]);
+    let a_id = a.user_id();
+    let mine = c.list_storage_objects(&a, &col, Some(&a_id), Some(100), None);
+    assert_eq!(keys(&mine.await.unwrap()), ["a", "b", "c", "private"]);
+    let theirs = c.list_storage_objects(&b, &col, Some(&a_id), Some(100), None);
+    assert_eq!(keys(&theirs.await.unwrap()), ["a", "b", "c"]);
+    let others = c.list_storage_objects(&a, &col, Some(&b.user_id()), None, None);
+    assert_eq!(keys(&others.await.unwrap()), ["bpub"]);
 }
 
 #[tokio::test]
