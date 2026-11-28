@@ -469,6 +469,20 @@ async fn group_user_list_pages_and_filters() {
     assert!(!first.cursor.is_empty());
     let next = page(&client, &s, &id, Some(100), None, Some(&first.cursor)).await;
     assert_eq!(next.group_users.len(), 2);
+    // The two pages are disjoint and together hold every member.
+    let ids = |list: &nakama_client::api::GroupUserList| -> Vec<String> {
+        let mut ids: Vec<_> = list
+            .group_users
+            .iter()
+            .map(|member| member.user.as_ref().unwrap().id.clone())
+            .collect();
+        ids.sort();
+        ids
+    };
+    let mut paged = [ids(&first), ids(&next)].concat();
+    paged.sort();
+    paged.dedup();
+    assert_eq!(paged, ids(&all));
     for (state, count) in [
         (State::Superadmin, 1),
         (State::Member, 2),

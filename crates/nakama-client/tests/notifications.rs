@@ -1,7 +1,10 @@
 //! Notifications against a live Nakama server; run with `cargo xtask itest`.
 //!
-//! The friend request is the only client-side way to leave a stored
+//! A friend request is the simplest client-side way to leave a stored
 //! notification: Nakama 3.42 stores one for the invited user, with code -2.
+//! Other calls store one too: a friend accept (-3), a friend removal (-9), a
+//! join request to a closed group (-5, one for each admin) and a group add
+//! (-4). Use fresh accounts, so those do not mix into a list.
 
 mod common;
 
@@ -120,6 +123,11 @@ async fn cacheable_cursor_returns_only_newer() {
     assert_ne!(newer.cacheable_cursor, first.cacheable_cursor);
     let all = client.list_notifications(&b, Some(10), None).await.unwrap();
     assert_eq!(senders(&all), [a.user_id().as_str(), c.user_id().as_str()]);
+
+    // An empty cursor is the same as none: it lists both, not nothing and
+    // not only the newer one.
+    let empty = client.list_notifications(&b, Some(10), Some("")).await;
+    assert_eq!(senders(&empty.unwrap()), senders(&all));
 }
 
 #[tokio::test]
@@ -138,33 +146,37 @@ async fn a_cursor_the_server_did_not_issue_is_an_internal_error() {
         GrpcCode::Internal,
         "Error retrieving notifications.",
     );
-    // An empty cursor is the same as none.
-    let empty = client.list_notifications(&b, Some(10), Some("")).await;
-    assert!(empty.unwrap().notifications.is_empty());
 }
 
 #[tokio::test]
 #[ignore = "needs Nakama server: cargo xtask itest"]
 async fn delete_removes_it() {
     let client = client();
-    let (a, b, c) = (
-        device_session(&client).await,
-        device_session(&client).await,
-        device_session(&client).await,
-    );
-    invite(&client, &a, &b).await;
-    invite(&client, &c, &b).await;
+    let b = device_session(&client).await;
+    let mut inviters = Vec::new();
+    for _ in 0..4 {
+        let inviter = device_session(&client).await;
+        invite(&client, &inviter, &b).await;
+        inviters.push(inviter.user_id());
+    }
     let list = client.list_notifications(&b, Some(10), None).await.unwrap();
-    let (first, second) = (&list.notifications[0].id, &list.notifications[1].id);
+    let id = |index: usize| list.notifications[index].id.as_str();
 
-    client.delete_notifications(&b, &[first]).await.unwrap();
+    client.delete_notifications(&b, &[id(0)]).await.unwrap();
 
     let after = client.list_notifications(&b, Some(10), None).await.unwrap();
-    assert_eq!(senders(&after), [c.user_id().as_str()]);
-    // Deleting it again, or listing several ids with a duplicate, is accepted.
-    client.delete_notifications(&b, &[first]).await.unwrap();
+    assert_eq!(senders(&after), [&inviters[1], &inviters[2], &inviters[3]]);
+    // Deleting it again, or listing an id twice, is accepted.
+    client.delete_notifications(&b, &[id(0)]).await.unwrap();
     client
-        .delete_notifications(&b, &[second, second])
+        .delete_notifications(&b, &[id(1), id(1)])
+        .await
+        .unwrap();
+    let after = client.list_notifications(&b, Some(10), None).await.unwrap();
+    assert_eq!(senders(&after), [&inviters[2], &inviters[3]]);
+    // Two distinct ids in one call are both deleted.
+    client
+        .delete_notifications(&b, &[id(2), id(3)])
         .await
         .unwrap();
     let empty = client.list_notifications(&b, Some(10), None).await.unwrap();

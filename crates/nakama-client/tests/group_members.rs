@@ -121,6 +121,15 @@ async fn superadmin_does_not_change_own_role_with_another_superadmin() {
     expect(&client, &s, &id, &m, Some(State::Superadmin)).await;
     act(&client, &s, &id, Act::Promote, &s).await.unwrap();
     expect(&client, &s, &id, &s, Some(State::Superadmin)).await;
+
+    // A user cannot kick or ban themselves. With a second superadmin, the
+    // last-superadmin rule cannot be what refuses it.
+    act(&client, &s, &id, Act::Kick, &s).await.unwrap();
+    act(&client, &s, &id, Act::Ban, &s).await.unwrap();
+    act(&client, &m, &id, Act::Kick, &m).await.unwrap();
+    act(&client, &m, &id, Act::Ban, &m).await.unwrap();
+    expect(&client, &s, &id, &s, Some(State::Superadmin)).await;
+    expect(&client, &s, &id, &m, Some(State::Superadmin)).await;
 }
 
 #[tokio::test]
@@ -157,10 +166,6 @@ async fn kick_and_ban() {
     act(&client, &s, &id, Act::Ban, &o).await.unwrap();
     client.join_group(&o, &id).await.unwrap();
     expect(&client, &s, &id, &o, Some(State::Member)).await;
-    // A user cannot kick or ban themselves.
-    act(&client, &s, &id, Act::Kick, &s).await.unwrap();
-    act(&client, &s, &id, Act::Ban, &s).await.unwrap();
-    expect(&client, &s, &id, &s, Some(State::Superadmin)).await;
 }
 
 #[tokio::test]
@@ -213,9 +218,11 @@ async fn members_and_outsiders_are_refused() {
             not_found(act(&client, user, &id, what, &n).await, NO_PERMISSION);
         }
     }
-    // An unknown group answers the same as a refusal.
+    // An unknown group answers the same as a refusal, for add too.
     let kick = act(&client, &s, UNKNOWN_ID, Act::Kick, &n).await;
     not_found(kick, NO_PERMISSION);
+    let add = act(&client, &x, UNKNOWN_ID, Act::Add, &n).await;
+    not_found(add, NO_PERMISSION);
     invalid(client.delete_group(&s, UNKNOWN_ID).await, NO_DELETE);
 }
 
@@ -251,6 +258,39 @@ async fn admin_powers_and_limits() {
     act(&client, &m, &id, Act::Ban, &x).await.unwrap();
     act(&client, &m, &id, Act::Kick, &x).await.unwrap();
     expect(&client, &m, &id, &x, Some(State::Admin)).await;
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn admin_kicks_requests_and_banned_users_and_bans_requests() {
+    let client = client();
+    let (s, m) = (device_session(&client).await, device_session(&client).await);
+    let (n, o) = (device_session(&client).await, device_session(&client).await);
+    let id = create(&client, &s, &unique("grp"), false, 10).await;
+    client.join_group(&m, &id).await.unwrap();
+    act(&client, &s, &id, Act::Add, &m).await.unwrap();
+    act(&client, &s, &id, Act::Promote, &m).await.unwrap();
+    expect(&client, &s, &id, &m, Some(State::Admin)).await;
+
+    // An admin bans a join request: the requester is out, and joining again
+    // changes nothing.
+    client.join_group(&n, &id).await.unwrap();
+    expect(&client, &s, &id, &n, Some(State::JoinRequest)).await;
+    act(&client, &m, &id, Act::Ban, &n).await.unwrap();
+    expect(&client, &s, &id, &n, None).await;
+    client.join_group(&n, &id).await.unwrap();
+    expect(&client, &s, &id, &n, None).await;
+
+    // An admin kicks the banned user, which lifts the ban: a new join is a
+    // request again.
+    act(&client, &m, &id, Act::Kick, &n).await.unwrap();
+    client.join_group(&n, &id).await.unwrap();
+    expect(&client, &s, &id, &n, Some(State::JoinRequest)).await;
+
+    // An admin kicks a join request.
+    client.join_group(&o, &id).await.unwrap();
+    act(&client, &m, &id, Act::Kick, &o).await.unwrap();
+    expect(&client, &s, &id, &o, None).await;
 }
 
 #[tokio::test]

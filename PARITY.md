@@ -36,8 +36,8 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | GetSubscription | REST | — |  |  | todo |
 | GetUsers | REST | getUsers | `Client::get_users` | `tests/account.rs::get_users_by_id_and_username` | done |
 | Healthcheck | REST | — | `Client::healthcheck` | `tests/auth.rs::healthcheck_ok` | done |
-| ImportFacebookFriends | REST | importFacebookFriends | `Client::import_facebook_friends` | `tests/friends.rs::imports_are_rejected_without_provider_config` | done |
-| ImportSteamFriends | REST | — | `Client::import_steam_friends` | `tests/friends.rs::imports_are_rejected_without_provider_config` | done |
+| ImportFacebookFriends | REST | importFacebookFriends | `Client::import_facebook_friends` | `tests/friends.rs::imports_reject_fake_tokens` | done |
+| ImportSteamFriends | REST | — | `Client::import_steam_friends` | `tests/friends.rs::imports_reject_fake_tokens` | done |
 | JoinGroup | REST | joinGroup | `Client::join_group` | `tests/groups.rs::open_group_join_and_leave` | done |
 | JoinTournament | REST | joinTournament |  |  | todo |
 | KickGroupUsers | REST | kickGroupUsers | `Client::kick_group_users` | `tests/group_members.rs::kick_and_ban` | done |

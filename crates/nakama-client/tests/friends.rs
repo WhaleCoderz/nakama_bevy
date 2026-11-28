@@ -9,6 +9,8 @@ use nakama_client::api::friend::State;
 use nakama_client::{Client, GrpcCode, Session};
 use std::collections::HashMap;
 
+const CURSOR: &str = "Cursor is invalid.";
+
 /// The friends of `session` as `(user id, state)` pairs, sorted by id.
 async fn friends(client: &Client, session: &Session, state: Option<State>) -> Vec<(String, State)> {
     let list = client
@@ -45,6 +47,36 @@ async fn invite_accept_and_states() {
         friends(&client, &b, None).await,
         [(a.user_id(), State::InviteReceived)]
     );
+
+    // Re-adding an already invited user is accepted and changes nothing.
+    client
+        .add_friends(&a, &[&b.user_id()], &[], Some(r#"{"v":2}"#))
+        .await
+        .unwrap();
+    assert_eq!(
+        friends(&client, &a, None).await,
+        [(b.user_id(), State::InviteSent)]
+    );
+    assert_eq!(
+        friends(&client, &b, None).await,
+        [(a.user_id(), State::InviteReceived)]
+    );
+    // The new metadata is not stored either.
+    let list = client.list_friends(&a, None, None, None).await.unwrap();
+    assert_eq!(list.friends[0].metadata, "{}");
+
+    // The invitee declines by deleting; both lists are empty, and the
+    // inviter may invite again.
+    client
+        .delete_friends(&b, &[&a.user_id()], &[])
+        .await
+        .unwrap();
+    assert!(friends(&client, &a, None).await.is_empty());
+    assert!(friends(&client, &b, None).await.is_empty());
+    client
+        .add_friends(&a, &[&b.user_id()], &[], None)
+        .await
+        .unwrap();
 
     // Accepting is adding back, here by username.
     client
@@ -145,6 +177,10 @@ async fn paging_visits_every_friend_once() {
     assert_api_error_message(result, 400, GrpcCode::InvalidArgument, message);
     let result = client.list_friends(&a, Some(1001), None, None).await;
     assert_api_error_message(result, 400, GrpcCode::InvalidArgument, message);
+
+    // A cursor the server did not issue is refused.
+    let result = client.list_friends(&a, None, None, Some("junk")).await;
+    assert_api_error_message(result, 400, GrpcCode::InvalidArgument, CURSOR);
 }
 
 #[tokio::test]
@@ -250,7 +286,7 @@ fn random_uuid() -> String {
 
 #[tokio::test]
 #[ignore = "needs Nakama server: cargo xtask itest"]
-async fn add_friends_rejects_self_and_malformed_ids() {
+async fn self_add_and_malformed_ids_are_rejected() {
     let client = client();
     let a = device_session(&client).await;
 
@@ -258,14 +294,18 @@ async fn add_friends_rejects_self_and_malformed_ids() {
     let message = "Cannot add self as friend.";
     assert_api_error_message(result, 400, GrpcCode::InvalidArgument, message);
 
+    // The nil id and a malformed id are refused by add, block and delete.
     let nil = "00000000-0000-0000-0000-000000000000";
-    let result = client.add_friends(&a, &[nil], &[], None).await;
-    let message = format!("Invalid user ID '{nil}'.");
-    assert_api_error_message(result, 400, GrpcCode::InvalidArgument, &message);
-
-    let result = client.add_friends(&a, &["not-an-id"], &[], None).await;
-    let message = "Invalid user ID 'not-an-id'.";
-    assert_api_error_message(result, 400, GrpcCode::InvalidArgument, message);
+    for bad in [nil, "not-an-id"] {
+        let message = format!("Invalid user ID '{bad}'.");
+        let ids = [bad];
+        let add = client.add_friends(&a, &ids, &[], None).await;
+        assert_api_error_message(add, 400, GrpcCode::InvalidArgument, &message);
+        let block = client.block_friends(&a, &ids, &[]).await;
+        assert_api_error_message(block, 400, GrpcCode::InvalidArgument, &message);
+        let delete = client.delete_friends(&a, &ids, &[]).await;
+        assert_api_error_message(delete, 400, GrpcCode::InvalidArgument, &message);
+    }
 }
 
 #[tokio::test]
@@ -323,16 +363,84 @@ async fn friends_of_friends_lists_second_degree() {
 
 #[tokio::test]
 #[ignore = "needs Nakama server: cargo xtask itest"]
-async fn imports_are_rejected_without_provider_config() {
+async fn friends_of_friends_limit_cursor_and_referrers() {
+    let client = client();
+    let (a, b, c) = (
+        device_session(&client).await,
+        device_session(&client).await,
+        device_session(&client).await,
+    );
+    let d = device_session(&client).await;
+    // A is friends with B and C, who are both friends with D.
+    for (one, other) in [(&a, &b), (&a, &c), (&b, &d), (&c, &d)] {
+        client
+            .add_friends(one, &[&other.user_id()], &[], None)
+            .await
+            .unwrap();
+        client
+            .add_friends(other, &[&one.user_id()], &[], None)
+            .await
+            .unwrap();
+    }
+
+    // D is listed once per referrer.
+    let list = client
+        .list_friends_of_friends(&a, Some(100), None)
+        .await
+        .unwrap();
+    let mut referrers: Vec<_> = list
+        .friends_of_friends
+        .iter()
+        .map(|entry| {
+            assert_eq!(entry.user.as_ref().unwrap().id, d.user_id());
+            entry.referrer.clone()
+        })
+        .collect();
+    referrers.sort();
+    let mut expected = [b.user_id(), c.user_id()];
+    expected.sort();
+    assert_eq!(referrers, expected);
+    assert_eq!(list.cursor, "");
+
+    // The limit is 1 to 100, not the 1 to 1000 of list_friends.
+    let message = "Invalid limit - limit must be between 1 and 100.";
+    for limit in [0, -1, 101, 1000] {
+        let result = client.list_friends_of_friends(&a, Some(limit), None).await;
+        assert_api_error_message(result, 400, GrpcCode::InvalidArgument, message);
+    }
+    let one = client.list_friends_of_friends(&a, Some(1), None).await;
+    assert_eq!(one.unwrap().friends_of_friends.len(), 1);
+    // The default page holds up to 10 entries, so both fit.
+    let default = client.list_friends_of_friends(&a, None, None).await;
+    assert_eq!(default.unwrap().friends_of_friends.len(), 2);
+
+    let result = client.list_friends_of_friends(&a, None, Some("junk")).await;
+    assert_api_error_message(result, 400, GrpcCode::InvalidArgument, CURSOR);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn imports_reject_fake_tokens() {
     let client = client();
     let a = device_session(&client).await;
+    let b = device_session(&client).await;
     let mut refreshed = client.session_refreshed();
+    client
+        .add_friends(&a, &[&b.user_id()], &[], None)
+        .await
+        .unwrap();
 
     let result = client
         .import_facebook_friends(&a, &unique("fb-token"), HashMap::new(), Some(true))
         .await;
     let message = "Could not authenticate Facebook profile.";
     assert_credential_rejected(result, message, &mut refreshed);
+    // The reset runs only after Facebook accepts the token, so the rejected
+    // import left the friend list as it was.
+    assert_eq!(
+        friends(&client, &a, None).await,
+        [(b.user_id(), State::InviteSent)]
+    );
 
     // The test server has no Steam configuration.
     let result = client
