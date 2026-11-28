@@ -445,6 +445,17 @@ async fn malformed_group_id_is_an_api_error() {
     }
 }
 
+/// The member user ids of a group user list, sorted.
+fn member_ids(list: &nakama_client::api::GroupUserList) -> Vec<String> {
+    let mut ids: Vec<_> = list
+        .group_users
+        .iter()
+        .map(|member| member.user.as_ref().unwrap().id.clone())
+        .collect();
+    ids.sort();
+    ids
+}
+
 #[tokio::test]
 #[ignore = "needs Nakama server: cargo xtask itest"]
 async fn group_user_list_pages_and_filters() {
@@ -470,19 +481,10 @@ async fn group_user_list_pages_and_filters() {
     let next = page(&client, &s, &id, Some(100), None, Some(&first.cursor)).await;
     assert_eq!(next.group_users.len(), 2);
     // The two pages are disjoint and together hold every member.
-    let ids = |list: &nakama_client::api::GroupUserList| -> Vec<String> {
-        let mut ids: Vec<_> = list
-            .group_users
-            .iter()
-            .map(|member| member.user.as_ref().unwrap().id.clone())
-            .collect();
-        ids.sort();
-        ids
-    };
-    let mut paged = [ids(&first), ids(&next)].concat();
+    let mut paged = [member_ids(&first), member_ids(&next)].concat();
     paged.sort();
     paged.dedup();
-    assert_eq!(paged, ids(&all));
+    assert_eq!(paged, member_ids(&all));
     for (state, count) in [
         (State::Superadmin, 1),
         (State::Member, 2),

@@ -89,8 +89,8 @@ impl Client {
     /// Deletes a group.
     ///
     /// Only a superadmin may delete it, any superadmin of the group and not
-    /// only its creator (3.42 `core_group.go`). An admin, a member, an outsider, an
-    /// unknown group and an already deleted group all get 400
+    /// only its creator (3.42 `core_group.go`). An admin, a member, an
+    /// outsider, an unknown group and an already deleted group all get 400
     /// `Group not found or you're not allowed to delete.` (an
     /// `InvalidArgument`, not a not-found). After a delete the group is gone
     /// from [`Client::list_groups`] and from its members' lists, and joining

@@ -29,6 +29,18 @@ async fn friends(client: &Client, session: &Session, state: Option<State>) -> Ve
     found
 }
 
+/// Makes `one` and `other` friends: an invite, then its acceptance.
+async fn befriend(client: &Client, one: &Session, other: &Session) {
+    client
+        .add_friends(one, &[&other.user_id()], &[], None)
+        .await
+        .unwrap();
+    client
+        .add_friends(other, &[&one.user_id()], &[], None)
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 #[ignore = "needs Nakama server: cargo xtask itest"]
 async fn invite_accept_and_states() {
@@ -150,14 +162,7 @@ async fn paging_visits_every_friend_once() {
     let mut expected = Vec::new();
     for _ in 0..3 {
         let other = device_session(&client).await;
-        client
-            .add_friends(&a, &[&other.user_id()], &[], None)
-            .await
-            .unwrap();
-        client
-            .add_friends(&other, &[&a.user_id()], &[], None)
-            .await
-            .unwrap();
+        befriend(&client, &a, &other).await;
         expected.push(other.user_id());
     }
 
@@ -186,6 +191,13 @@ async fn paging_visits_every_friend_once() {
     seen.sort();
     expected.sort();
     assert_eq!(seen, expected);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn list_friends_rejects_bad_limits_and_cursor() {
+    let client = client();
+    let a = device_session(&client).await;
 
     // The server accepts a limit of 1 to 1000.
     let message = "Invalid limit - limit must be between 1 and 1000.";
@@ -389,14 +401,7 @@ async fn friends_of_friends_limit_cursor_and_referrers() {
     let d = device_session(&client).await;
     // A is friends with B and C, who are both friends with D.
     for (one, other) in [(&a, &b), (&a, &c), (&b, &d), (&c, &d)] {
-        client
-            .add_friends(one, &[&other.user_id()], &[], None)
-            .await
-            .unwrap();
-        client
-            .add_friends(other, &[&one.user_id()], &[], None)
-            .await
-            .unwrap();
+        befriend(&client, one, other).await;
     }
 
     // D is listed once per referrer.
