@@ -323,6 +323,12 @@ async fn history_error_cases() {
 
         assert_api_error_message(result, 400, GrpcCode::InvalidArgument, message);
     }
+    // A room named with `/` joins and chats, but Nakama 3.42 routes the
+    // decoded path, so the `%2F` in its id splits the route: 404.
+    let channel = join_room(&a.socket, &format!("a/b {}", unique("room"))).await;
+    a.socket.write_chat_message(&channel.id, HI).await.unwrap();
+    let result = a.history(&channel.id, None).await;
+    assert_api_error_message(result, 404, GrpcCode::NotFound, "Not Found");
 }
 
 #[tokio::test]

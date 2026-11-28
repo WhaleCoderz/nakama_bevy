@@ -40,16 +40,25 @@ impl Socket {
     /// Joins a chat channel and returns it with its current presences.
     ///
     /// `target` is a room name, a user id for a direct message or a group
-    /// id. `None` for `persistence` or `hidden` leaves the flag unset, which
-    /// the server treats as persisted and visible. A hidden member receives
-    /// messages but appears in no presence list or presence event. Joining a
-    /// direct-message channel sends the other user a "wants to chat"
-    /// notification if they are not in the channel; it arrives as
+    /// id. A room whose name contains `/` works for chat, but its history
+    /// cannot be listed (see [`Client::list_channel_messages`]). `None` for
+    /// `persistence` or `hidden` leaves the flag unset, which the server
+    /// treats as persisted and visible. A hidden member receives messages
+    /// but appears in no presence list or presence event.
+    ///
+    /// The returned `presences` leave out the joiner, but a visible joiner
+    /// also receives its own join as a [`RealtimeEvent::ChannelPresence`],
+    /// so do not list it twice; a hidden joiner receives none.
+    ///
+    /// Joining a direct-message channel sends the other user a "wants to
+    /// chat" notification if they are not in the channel; it arrives as
     /// [`RealtimeEvent::Notifications`]. Channel ids have the form
     /// `{mode}.{subject}.{subcontext}.{label}`; treat them as opaque.
     ///
     /// Counterpart of nakama-cpp `NRtClientInterface::joinChat`.
     ///
+    /// [`Client::list_channel_messages`]: crate::Client::list_channel_messages
+    /// [`RealtimeEvent::ChannelPresence`]: super::RealtimeEvent::ChannelPresence
     /// [`RealtimeEvent::Notifications`]: super::RealtimeEvent::Notifications
     pub fn join_chat(
         &self,

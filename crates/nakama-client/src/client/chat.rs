@@ -9,9 +9,14 @@ use std::future::Future;
 impl Client {
     /// Lists the persisted messages of a channel, a page at a time.
     ///
-    /// `channel_id` is the id of a joined channel (`Channel.id`) or of a group
-    /// or direct-message channel; it is percent-encoded into the path. Only
-    /// the server's rules apply to the other arguments:
+    /// `channel_id` is a channel's id, such as `Channel.id`, and is
+    /// percent-encoded into the path. Any user can list a room's history
+    /// without joining the room; a group's history is open only to its
+    /// members and a direct message's only to its two users. A channel id
+    /// that contains `/` gets 404 `NotFound` because Nakama 3.42 decodes the
+    /// path before routing it: a room whose name contains `/` has no
+    /// listable history. Only the server's rules apply to the other
+    /// arguments:
     /// - `limit`: `None` returns **one** message, not a default page; the
     ///   server accepts 1 to 100.
     /// - `forward`: `None` lists oldest first; `Some(false)` lists newest
