@@ -81,7 +81,7 @@ async fn status_follow_update_unfollow() {
         RealtimeEvent::StatusPresence(p) => p
             .joins
             .into_iter()
-            .find(|join| join.status.as_ref().is_some_and(|s| s.value == "busy")),
+            .find(|join| join.status.as_deref() == Some("busy")),
         _ => None,
     })
     .await;

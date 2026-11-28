@@ -21,7 +21,6 @@ fn sent_envelope(f: &Fixture) -> realtime::Envelope {
     f.fake.sent().remove(0)
 }
 
-/// Waits for the first event `pick` accepts.
 #[tokio::test]
 async fn create_party_sends_every_field_and_returns_party() {
     let reply = party();

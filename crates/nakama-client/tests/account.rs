@@ -59,7 +59,7 @@ async fn update_account_changes_display_name() {
     let client = client();
     let session = device_session(&client).await;
     let update = api::UpdateAccountRequest {
-        display_name: Some("Fake Display".to_owned().into()),
+        display_name: Some("Fake Display".into()),
         ..Default::default()
     };
 

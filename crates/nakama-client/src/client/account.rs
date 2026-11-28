@@ -84,12 +84,12 @@ impl Client {
     /// `update` change; `None` fields are left as they are.
     ///
     /// Equivalent to nakama-cpp `updateAccount`, which takes the fields one
-    /// by one. Build `update` with `Some(value.to_owned().into())`:
+    /// by one. Build `update` with `Some(value.into())`:
     ///
     /// ```
     /// # use nakama_client::api;
     /// let update = api::UpdateAccountRequest {
-    ///     display_name: Some("Ada".to_owned().into()),
+    ///     display_name: Some("Ada".into()),
     ///     ..Default::default()
     /// };
     /// ```
@@ -364,8 +364,8 @@ mod tests {
         let fake = FakeHttpTransport::new(|_| json_response(200, json!({})));
         let session = session();
         let update = api::UpdateAccountRequest {
-            display_name: Some("Bob".to_owned().into()),
-            location: Some("Porto".to_owned().into()),
+            display_name: Some("Bob".into()),
+            location: Some("Porto".into()),
             ..Default::default()
         };
 

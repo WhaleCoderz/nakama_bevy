@@ -127,9 +127,7 @@ async fn update_status_some_sends_string_value() {
     assert_eq!(
         f.fake.sent()[0].message,
         Some(Message::StatusUpdate(realtime::StatusUpdate {
-            status: Some(pbjson_types::StringValue {
-                value: "in a match".into()
-            }),
+            status: Some("in a match".into()),
         }))
     );
 }

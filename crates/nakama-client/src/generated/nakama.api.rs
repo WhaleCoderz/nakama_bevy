@@ -236,13 +236,13 @@ pub struct AuthenticateAppleRequest {
     pub account: ::core::option::Option<AccountApple>,
     /// Register the account if the user does not already exist.
     #[prost(message, optional, tag = "2")]
-    pub create: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub create: ::core::option::Option<bool>,
     /// Set the username on the account at register. Must be unique.
     #[prost(string, tag = "3")]
     pub username: ::prost::alloc::string::String,
     /// Import an email coming from the provider, if available, and if no other email is already set.
     #[prost(message, optional, tag = "4")]
-    pub import_email: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub import_email: ::core::option::Option<bool>,
 }
 /// Authenticate against the server with a custom ID.
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -252,7 +252,7 @@ pub struct AuthenticateCustomRequest {
     pub account: ::core::option::Option<AccountCustom>,
     /// Register the account if the user does not already exist.
     #[prost(message, optional, tag = "2")]
-    pub create: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub create: ::core::option::Option<bool>,
     /// Set the username on the account at register. Must be unique.
     #[prost(string, tag = "3")]
     pub username: ::prost::alloc::string::String,
@@ -265,7 +265,7 @@ pub struct AuthenticateDeviceRequest {
     pub account: ::core::option::Option<AccountDevice>,
     /// Register the account if the user does not already exist.
     #[prost(message, optional, tag = "2")]
-    pub create: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub create: ::core::option::Option<bool>,
     /// Set the username on the account at register. Must be unique.
     #[prost(string, tag = "3")]
     pub username: ::prost::alloc::string::String,
@@ -278,7 +278,7 @@ pub struct AuthenticateEmailRequest {
     pub account: ::core::option::Option<AccountEmail>,
     /// Register the account if the user does not already exist.
     #[prost(message, optional, tag = "2")]
-    pub create: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub create: ::core::option::Option<bool>,
     /// Set the username on the account at register. Must be unique.
     #[prost(string, tag = "3")]
     pub username: ::prost::alloc::string::String,
@@ -291,16 +291,16 @@ pub struct AuthenticateFacebookRequest {
     pub account: ::core::option::Option<AccountFacebook>,
     /// Register the account if the user does not already exist.
     #[prost(message, optional, tag = "2")]
-    pub create: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub create: ::core::option::Option<bool>,
     /// Set the username on the account at register. Must be unique.
     #[prost(string, tag = "3")]
     pub username: ::prost::alloc::string::String,
     /// Import Facebook friends for the user.
     #[prost(message, optional, tag = "4")]
-    pub sync: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub sync: ::core::option::Option<bool>,
     /// Import an email coming from the provider, if available, and if no other email is already set.
     #[prost(message, optional, tag = "5")]
-    pub import_email: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub import_email: ::core::option::Option<bool>,
 }
 /// Authenticate against the server with Facebook Instant Game token.
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -310,7 +310,7 @@ pub struct AuthenticateFacebookInstantGameRequest {
     pub account: ::core::option::Option<AccountFacebookInstantGame>,
     /// Register the account if the user does not already exist.
     #[prost(message, optional, tag = "2")]
-    pub create: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub create: ::core::option::Option<bool>,
     /// Set the username on the account at register. Must be unique.
     #[prost(string, tag = "3")]
     pub username: ::prost::alloc::string::String,
@@ -323,7 +323,7 @@ pub struct AuthenticateGameCenterRequest {
     pub account: ::core::option::Option<AccountGameCenter>,
     /// Register the account if the user does not already exist.
     #[prost(message, optional, tag = "2")]
-    pub create: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub create: ::core::option::Option<bool>,
     /// Set the username on the account at register. Must be unique.
     #[prost(string, tag = "3")]
     pub username: ::prost::alloc::string::String,
@@ -336,13 +336,13 @@ pub struct AuthenticateGoogleRequest {
     pub account: ::core::option::Option<AccountGoogle>,
     /// Register the account if the user does not already exist.
     #[prost(message, optional, tag = "2")]
-    pub create: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub create: ::core::option::Option<bool>,
     /// Set the username on the account at register. Must be unique.
     #[prost(string, tag = "3")]
     pub username: ::prost::alloc::string::String,
     /// Import an email coming from the provider, if available, and if no other email is already set.
     #[prost(message, optional, tag = "4")]
-    pub import_email: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub import_email: ::core::option::Option<bool>,
 }
 /// Authenticate against the server with a runtime-registered provider.
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -352,7 +352,7 @@ pub struct AuthenticateRequest {
     pub account: ::core::option::Option<AccountProvider>,
     /// Register the account if the user does not already exist.
     #[prost(message, optional, tag = "2")]
-    pub create: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub create: ::core::option::Option<bool>,
     /// Set the username on the account at register. Must be unique.
     #[prost(string, tag = "3")]
     pub username: ::prost::alloc::string::String,
@@ -365,13 +365,13 @@ pub struct AuthenticateSteamRequest {
     pub account: ::core::option::Option<AccountSteam>,
     /// Register the account if the user does not already exist.
     #[prost(message, optional, tag = "2")]
-    pub create: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub create: ::core::option::Option<bool>,
     /// Set the username on the account at register. Must be unique.
     #[prost(string, tag = "3")]
     pub username: ::prost::alloc::string::String,
     /// Import Steam friends for the user.
     #[prost(message, optional, tag = "4")]
-    pub sync: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub sync: ::core::option::Option<bool>,
 }
 /// Ban users from a group.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -404,7 +404,7 @@ pub struct ChannelMessage {
     pub message_id: ::prost::alloc::string::String,
     /// The code representing a message type or category.
     #[prost(message, optional, tag = "3")]
-    pub code: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub code: ::core::option::Option<i32>,
     /// Message sender, usually a user ID.
     #[prost(string, tag = "4")]
     pub sender_id: ::prost::alloc::string::String,
@@ -422,7 +422,7 @@ pub struct ChannelMessage {
     pub update_time: ::core::option::Option<::pbjson_types::Timestamp>,
     /// True if the message was persisted to the channel's history, false otherwise.
     #[prost(message, optional, tag = "9")]
-    pub persistent: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub persistent: ::core::option::Option<bool>,
     /// The name of the chat room, or an empty string if this message was not sent through a chat room.
     #[prost(string, tag = "10")]
     pub room_name: ::prost::alloc::string::String,
@@ -559,7 +559,7 @@ pub struct Friend {
     ///
     /// one of "Friend.State".
     #[prost(message, optional, tag = "2")]
-    pub state: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub state: ::core::option::Option<i32>,
     /// Time of the latest relationship update.
     #[prost(message, optional, tag = "3")]
     pub update_time: ::core::option::Option<::pbjson_types::Timestamp>,
@@ -686,7 +686,7 @@ pub struct Group {
     pub avatar_url: ::prost::alloc::string::String,
     /// Anyone can join open groups, otherwise only admins can accept members.
     #[prost(message, optional, tag = "8")]
-    pub open: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub open: ::core::option::Option<bool>,
     /// The current count of all members in the group.
     #[prost(int32, tag = "9")]
     pub edge_count: i32,
@@ -730,7 +730,7 @@ pub mod group_user_list {
         pub user: ::core::option::Option<super::User>,
         /// Their relationship to the group.
         #[prost(message, optional, tag = "2")]
-        pub state: ::core::option::Option<::pbjson_types::Int32Value>,
+        pub state: ::core::option::Option<i32>,
     }
     /// Nested message and enum types in `GroupUser`.
     pub mod group_user {
@@ -783,7 +783,7 @@ pub struct ImportFacebookFriendsRequest {
     pub account: ::core::option::Option<AccountFacebook>,
     /// Reset the current user's friends list.
     #[prost(message, optional, tag = "2")]
-    pub reset: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub reset: ::core::option::Option<bool>,
 }
 /// Import Facebook friends into the current user's account.
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -793,7 +793,7 @@ pub struct ImportSteamFriendsRequest {
     pub account: ::core::option::Option<AccountSteam>,
     /// Reset the current user's friends list.
     #[prost(message, optional, tag = "2")]
-    pub reset: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub reset: ::core::option::Option<bool>,
 }
 /// Immediately join an open group, or request to join a closed one.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -868,7 +868,7 @@ pub struct LeaderboardRecord {
     pub owner_id: ::prost::alloc::string::String,
     /// The username of the score owner, if the owner is a user.
     #[prost(message, optional, tag = "3")]
-    pub username: ::core::option::Option<::pbjson_types::StringValue>,
+    pub username: ::core::option::Option<::prost::alloc::string::String>,
     /// The score value.
     #[prost(int64, tag = "4")]
     pub score: i64,
@@ -931,7 +931,7 @@ pub struct LinkAppleRequest {
     pub account: ::core::option::Option<AccountApple>,
     /// Import an email coming from the provider, if available, and if no other email is already set.
     #[prost(message, optional, tag = "2")]
-    pub import_email: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub import_email: ::core::option::Option<bool>,
 }
 /// Link Facebook to the current user's account.
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -941,10 +941,10 @@ pub struct LinkFacebookRequest {
     pub account: ::core::option::Option<AccountFacebook>,
     /// Import Facebook friends for the user.
     #[prost(message, optional, tag = "2")]
-    pub sync: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub sync: ::core::option::Option<bool>,
     /// Import an email coming from the provider, if available, and if no other email is already set.
     #[prost(message, optional, tag = "3")]
-    pub import_email: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub import_email: ::core::option::Option<bool>,
 }
 /// Link Google to the current user's account.
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -954,7 +954,7 @@ pub struct LinkGoogleRequest {
     pub account: ::core::option::Option<AccountGoogle>,
     /// Import an email coming from the provider, if available, and if no other email is already set.
     #[prost(message, optional, tag = "2")]
-    pub import_email: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub import_email: ::core::option::Option<bool>,
 }
 /// Link Steam to the current user's account.
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -964,7 +964,7 @@ pub struct LinkSteamRequest {
     pub account: ::core::option::Option<AccountSteam>,
     /// Import Steam friends for the user.
     #[prost(message, optional, tag = "2")]
-    pub sync: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub sync: ::core::option::Option<bool>,
 }
 /// List a channel's message history.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -974,10 +974,10 @@ pub struct ListChannelMessagesRequest {
     pub channel_id: ::prost::alloc::string::String,
     /// Max number of records to return. Between 1 and 100.
     #[prost(message, optional, tag = "2")]
-    pub limit: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub limit: ::core::option::Option<i32>,
     /// True if listing should be older messages to newer, false if reverse.
     #[prost(message, optional, tag = "3")]
-    pub forward: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub forward: ::core::option::Option<bool>,
     /// A pagination cursor, if any.
     #[prost(string, tag = "4")]
     pub cursor: ::prost::alloc::string::String,
@@ -987,10 +987,10 @@ pub struct ListChannelMessagesRequest {
 pub struct ListFriendsRequest {
     /// Max number of records to return. Between 1 and 1000.
     #[prost(message, optional, tag = "1")]
-    pub limit: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub limit: ::core::option::Option<i32>,
     /// The friend state to list.
     #[prost(message, optional, tag = "2")]
-    pub state: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub state: ::core::option::Option<i32>,
     /// An optional next page cursor.
     #[prost(string, tag = "3")]
     pub cursor: ::prost::alloc::string::String,
@@ -999,7 +999,7 @@ pub struct ListFriendsRequest {
 pub struct ListFriendsOfFriendsRequest {
     /// Max number of records to return. Between 1 and 100.
     #[prost(message, optional, tag = "1")]
-    pub limit: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub limit: ::core::option::Option<i32>,
     /// An optional next page cursor.
     #[prost(string, tag = "2")]
     pub cursor: ::prost::alloc::string::String,
@@ -1015,16 +1015,16 @@ pub struct ListGroupsRequest {
     pub cursor: ::prost::alloc::string::String,
     /// Max number of groups to return. Between 1 and 100.
     #[prost(message, optional, tag = "3")]
-    pub limit: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub limit: ::core::option::Option<i32>,
     /// Language tag filter
     #[prost(string, tag = "4")]
     pub lang_tag: ::prost::alloc::string::String,
     /// Number of group members
     #[prost(message, optional, tag = "5")]
-    pub members: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub members: ::core::option::Option<i32>,
     /// Optional Open/Closed filter.
     #[prost(message, optional, tag = "6")]
-    pub open: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub open: ::core::option::Option<bool>,
 }
 /// List all users that are part of a group.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -1034,10 +1034,10 @@ pub struct ListGroupUsersRequest {
     pub group_id: ::prost::alloc::string::String,
     /// Max number of records to return. Between 1 and 100.
     #[prost(message, optional, tag = "2")]
-    pub limit: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub limit: ::core::option::Option<i32>,
     /// The group user state to list.
     #[prost(message, optional, tag = "3")]
-    pub state: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub state: ::core::option::Option<i32>,
     /// An optional next page cursor.
     #[prost(string, tag = "4")]
     pub cursor: ::prost::alloc::string::String,
@@ -1050,13 +1050,13 @@ pub struct ListLeaderboardRecordsAroundOwnerRequest {
     pub leaderboard_id: ::prost::alloc::string::String,
     /// Max number of records to return. Between 1 and 100.
     #[prost(message, optional, tag = "2")]
-    pub limit: ::core::option::Option<::pbjson_types::UInt32Value>,
+    pub limit: ::core::option::Option<u32>,
     /// The owner to retrieve records around.
     #[prost(string, tag = "3")]
     pub owner_id: ::prost::alloc::string::String,
     /// Expiry in seconds (since epoch) to begin fetching records from.
     #[prost(message, optional, tag = "4")]
-    pub expiry: ::core::option::Option<::pbjson_types::Int64Value>,
+    pub expiry: ::core::option::Option<i64>,
     /// A next or previous page cursor.
     #[prost(string, tag = "5")]
     pub cursor: ::prost::alloc::string::String,
@@ -1072,42 +1072,42 @@ pub struct ListLeaderboardRecordsRequest {
     pub owner_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
     /// Max number of records to return. Between 1 and 100.
     #[prost(message, optional, tag = "3")]
-    pub limit: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub limit: ::core::option::Option<i32>,
     /// A next or previous page cursor.
     #[prost(string, tag = "4")]
     pub cursor: ::prost::alloc::string::String,
     /// Expiry in seconds (since epoch) to begin fetching records from. Optional. 0 means from current time.
     #[prost(message, optional, tag = "5")]
-    pub expiry: ::core::option::Option<::pbjson_types::Int64Value>,
+    pub expiry: ::core::option::Option<i64>,
 }
 /// List realtime matches.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ListMatchesRequest {
     /// Limit the number of returned matches.
     #[prost(message, optional, tag = "1")]
-    pub limit: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub limit: ::core::option::Option<i32>,
     /// Authoritative or relayed matches.
     #[prost(message, optional, tag = "2")]
-    pub authoritative: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub authoritative: ::core::option::Option<bool>,
     /// Label filter.
     #[prost(message, optional, tag = "3")]
-    pub label: ::core::option::Option<::pbjson_types::StringValue>,
+    pub label: ::core::option::Option<::prost::alloc::string::String>,
     /// Minimum user count.
     #[prost(message, optional, tag = "4")]
-    pub min_size: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub min_size: ::core::option::Option<i32>,
     /// Maximum user count.
     #[prost(message, optional, tag = "5")]
-    pub max_size: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub max_size: ::core::option::Option<i32>,
     /// Arbitrary label query.
     #[prost(message, optional, tag = "6")]
-    pub query: ::core::option::Option<::pbjson_types::StringValue>,
+    pub query: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Get a list of unexpired notifications.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ListNotificationsRequest {
     /// The number of notifications to get. Between 1 and 100.
     #[prost(message, optional, tag = "1")]
-    pub limit: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub limit: ::core::option::Option<i32>,
     /// A cursor to page through notifications. May be cached by clients to get from point in time forwards.
     ///
     /// value from NotificationList.cacheable_cursor.
@@ -1125,7 +1125,7 @@ pub struct ListStorageObjectsRequest {
     pub collection: ::prost::alloc::string::String,
     /// The number of storage objects to list. Between 1 and 100.
     #[prost(message, optional, tag = "3")]
-    pub limit: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub limit: ::core::option::Option<i32>,
     /// The cursor to page through results from.
     ///
     /// value from StorageObjectList.cursor.
@@ -1137,7 +1137,7 @@ pub struct ListStorageObjectsRequest {
 pub struct ListSubscriptionsRequest {
     /// Max number of results per page
     #[prost(message, optional, tag = "1")]
-    pub limit: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub limit: ::core::option::Option<i32>,
     /// Cursor to retrieve a page of records from
     #[prost(string, tag = "2")]
     pub cursor: ::prost::alloc::string::String,
@@ -1150,13 +1150,13 @@ pub struct ListTournamentRecordsAroundOwnerRequest {
     pub tournament_id: ::prost::alloc::string::String,
     /// Max number of records to return. Between 1 and 100.
     #[prost(message, optional, tag = "2")]
-    pub limit: ::core::option::Option<::pbjson_types::UInt32Value>,
+    pub limit: ::core::option::Option<u32>,
     /// The owner to retrieve records around.
     #[prost(string, tag = "3")]
     pub owner_id: ::prost::alloc::string::String,
     /// Expiry in seconds (since epoch) to begin fetching records from.
     #[prost(message, optional, tag = "4")]
-    pub expiry: ::core::option::Option<::pbjson_types::Int64Value>,
+    pub expiry: ::core::option::Option<i64>,
     /// A next or previous page cursor.
     #[prost(string, tag = "5")]
     pub cursor: ::prost::alloc::string::String,
@@ -1172,32 +1172,32 @@ pub struct ListTournamentRecordsRequest {
     pub owner_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
     /// Max number of records to return. Between 1 and 100.
     #[prost(message, optional, tag = "3")]
-    pub limit: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub limit: ::core::option::Option<i32>,
     /// A next or previous page cursor.
     #[prost(string, tag = "4")]
     pub cursor: ::prost::alloc::string::String,
     /// Expiry in seconds (since epoch) to begin fetching records from.
     #[prost(message, optional, tag = "5")]
-    pub expiry: ::core::option::Option<::pbjson_types::Int64Value>,
+    pub expiry: ::core::option::Option<i64>,
 }
 /// List active/upcoming tournaments based on given filters.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ListTournamentsRequest {
     /// The start of the categories to include. Defaults to 0.
     #[prost(message, optional, tag = "1")]
-    pub category_start: ::core::option::Option<::pbjson_types::UInt32Value>,
+    pub category_start: ::core::option::Option<u32>,
     /// The end of the categories to include. Defaults to 128.
     #[prost(message, optional, tag = "2")]
-    pub category_end: ::core::option::Option<::pbjson_types::UInt32Value>,
+    pub category_end: ::core::option::Option<u32>,
     /// The start time for tournaments. Defaults to epoch.
     #[prost(message, optional, tag = "3")]
-    pub start_time: ::core::option::Option<::pbjson_types::UInt32Value>,
+    pub start_time: ::core::option::Option<u32>,
     /// The end time for tournaments. Defaults to +1 year from current Unix time.
     #[prost(message, optional, tag = "4")]
-    pub end_time: ::core::option::Option<::pbjson_types::UInt32Value>,
+    pub end_time: ::core::option::Option<u32>,
     /// Max number of records to return. Between 1 and 100.
     #[prost(message, optional, tag = "6")]
-    pub limit: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub limit: ::core::option::Option<i32>,
     /// A next page cursor for listings (optional).
     #[prost(string, tag = "8")]
     pub cursor: ::prost::alloc::string::String,
@@ -1210,10 +1210,10 @@ pub struct ListUserGroupsRequest {
     pub user_id: ::prost::alloc::string::String,
     /// Max number of records to return. Between 1 and 100.
     #[prost(message, optional, tag = "2")]
-    pub limit: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub limit: ::core::option::Option<i32>,
     /// The user group state to list.
     #[prost(message, optional, tag = "3")]
-    pub state: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub state: ::core::option::Option<i32>,
     /// An optional next page cursor.
     #[prost(string, tag = "4")]
     pub cursor: ::prost::alloc::string::String,
@@ -1229,7 +1229,7 @@ pub struct Match {
     pub authoritative: bool,
     /// Match label, if any.
     #[prost(message, optional, tag = "3")]
-    pub label: ::core::option::Option<::pbjson_types::StringValue>,
+    pub label: ::core::option::Option<::prost::alloc::string::String>,
     /// Current number of users in the match.
     #[prost(int32, tag = "4")]
     pub size: i32,
@@ -1544,22 +1544,22 @@ pub struct TournamentRecordList {
 pub struct UpdateAccountRequest {
     /// The username of the user's account.
     #[prost(message, optional, tag = "1")]
-    pub username: ::core::option::Option<::pbjson_types::StringValue>,
+    pub username: ::core::option::Option<::prost::alloc::string::String>,
     /// The display name of the user.
     #[prost(message, optional, tag = "2")]
-    pub display_name: ::core::option::Option<::pbjson_types::StringValue>,
+    pub display_name: ::core::option::Option<::prost::alloc::string::String>,
     /// A URL for an avatar image.
     #[prost(message, optional, tag = "3")]
-    pub avatar_url: ::core::option::Option<::pbjson_types::StringValue>,
+    pub avatar_url: ::core::option::Option<::prost::alloc::string::String>,
     /// The language expected to be a tag which follows the BCP-47 spec.
     #[prost(message, optional, tag = "4")]
-    pub lang_tag: ::core::option::Option<::pbjson_types::StringValue>,
+    pub lang_tag: ::core::option::Option<::prost::alloc::string::String>,
     /// The location set by the user.
     #[prost(message, optional, tag = "5")]
-    pub location: ::core::option::Option<::pbjson_types::StringValue>,
+    pub location: ::core::option::Option<::prost::alloc::string::String>,
     /// The timezone set by the user.
     #[prost(message, optional, tag = "6")]
-    pub timezone: ::core::option::Option<::pbjson_types::StringValue>,
+    pub timezone: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Update fields in a given group.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -1569,19 +1569,19 @@ pub struct UpdateGroupRequest {
     pub group_id: ::prost::alloc::string::String,
     /// Name.
     #[prost(message, optional, tag = "2")]
-    pub name: ::core::option::Option<::pbjson_types::StringValue>,
+    pub name: ::core::option::Option<::prost::alloc::string::String>,
     /// Description string.
     #[prost(message, optional, tag = "3")]
-    pub description: ::core::option::Option<::pbjson_types::StringValue>,
+    pub description: ::core::option::Option<::prost::alloc::string::String>,
     /// Lang tag.
     #[prost(message, optional, tag = "4")]
-    pub lang_tag: ::core::option::Option<::pbjson_types::StringValue>,
+    pub lang_tag: ::core::option::Option<::prost::alloc::string::String>,
     /// Avatar URL.
     #[prost(message, optional, tag = "5")]
-    pub avatar_url: ::core::option::Option<::pbjson_types::StringValue>,
+    pub avatar_url: ::core::option::Option<::prost::alloc::string::String>,
     /// Open is true if anyone should be allowed to join, or false if joins must be approved by a group admin.
     #[prost(message, optional, tag = "6")]
-    pub open: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub open: ::core::option::Option<bool>,
 }
 /// A user in the server.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -1661,7 +1661,7 @@ pub mod user_group_list {
         pub group: ::core::option::Option<super::Group>,
         /// The user's relationship to the group.
         #[prost(message, optional, tag = "2")]
-        pub state: ::core::option::Option<::pbjson_types::Int32Value>,
+        pub state: ::core::option::Option<i32>,
     }
     /// Nested message and enum types in `UserGroup`.
     pub mod user_group {
@@ -1721,7 +1721,7 @@ pub struct ValidatePurchaseAppleRequest {
     pub receipt: ::prost::alloc::string::String,
     /// Persist the purchase
     #[prost(message, optional, tag = "2")]
-    pub persist: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub persist: ::core::option::Option<bool>,
 }
 /// Apple Subscription validation request
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -1731,7 +1731,7 @@ pub struct ValidateSubscriptionAppleRequest {
     pub receipt: ::prost::alloc::string::String,
     /// Persist the subscription.
     #[prost(message, optional, tag = "2")]
-    pub persist: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub persist: ::core::option::Option<bool>,
 }
 /// Google IAP Purchase validation request
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -1741,7 +1741,7 @@ pub struct ValidatePurchaseGoogleRequest {
     pub purchase: ::prost::alloc::string::String,
     /// Persist the purchase
     #[prost(message, optional, tag = "2")]
-    pub persist: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub persist: ::core::option::Option<bool>,
 }
 /// Google Subscription validation request
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -1751,7 +1751,7 @@ pub struct ValidateSubscriptionGoogleRequest {
     pub receipt: ::prost::alloc::string::String,
     /// Persist the subscription.
     #[prost(message, optional, tag = "2")]
-    pub persist: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub persist: ::core::option::Option<bool>,
 }
 /// Huawei IAP Purchase validation request
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -1764,7 +1764,7 @@ pub struct ValidatePurchaseHuaweiRequest {
     pub signature: ::prost::alloc::string::String,
     /// Persist the purchase
     #[prost(message, optional, tag = "3")]
-    pub persist: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub persist: ::core::option::Option<bool>,
 }
 /// Facebook Instant IAP Purchase validation request
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -1774,7 +1774,7 @@ pub struct ValidatePurchaseFacebookInstantRequest {
     pub signed_request: ::prost::alloc::string::String,
     /// Persist the purchase
     #[prost(message, optional, tag = "2")]
-    pub persist: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub persist: ::core::option::Option<bool>,
 }
 /// Samsung IAP Purchase validation request.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -1784,7 +1784,7 @@ pub struct ValidatePurchaseSamsungRequest {
     pub purchase_id: ::prost::alloc::string::String,
     /// Persist the purchase so that seenBefore can be computed to protect against replay attacks.
     #[prost(message, optional, tag = "2")]
-    pub persist: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub persist: ::core::option::Option<bool>,
 }
 /// Validate a purchase with a runtime-registered IAP provider.
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -1797,7 +1797,7 @@ pub struct ValidateIapPurchaseRequest {
     pub payload: ::core::option::Option<::pbjson_types::Struct>,
     /// Persist the purchase so that seenBefore can be computed to protect against replay attacks.
     #[prost(message, optional, tag = "3")]
-    pub persist: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub persist: ::core::option::Option<bool>,
 }
 /// Validate a subscription with a runtime-registered IAP provider.
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -1810,7 +1810,7 @@ pub struct ValidateIapSubscriptionRequest {
     pub payload: ::core::option::Option<::pbjson_types::Struct>,
     /// Persist the subscription.
     #[prost(message, optional, tag = "3")]
-    pub persist: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub persist: ::core::option::Option<bool>,
 }
 /// Validated Purchase stored by Nakama.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -1997,10 +1997,10 @@ pub struct WriteStorageObject {
     pub version: ::prost::alloc::string::String,
     /// The read access permissions for the object.
     #[prost(message, optional, tag = "5")]
-    pub permission_read: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub permission_read: ::core::option::Option<i32>,
     /// The write access permissions for the object.
     #[prost(message, optional, tag = "6")]
-    pub permission_write: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub permission_write: ::core::option::Option<i32>,
 }
 /// Write objects to the storage engine.
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -2043,16 +2043,16 @@ pub mod write_tournament_record_request {
 pub struct ListPartiesRequest {
     /// Limit the number of returned parties.
     #[prost(message, optional, tag = "1")]
-    pub limit: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub limit: ::core::option::Option<i32>,
     /// Optionally filter by open/closed parties.
     #[prost(message, optional, tag = "2")]
-    pub open: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub open: ::core::option::Option<bool>,
     /// Arbitrary label query.
     #[prost(message, optional, tag = "3")]
-    pub query: ::core::option::Option<::pbjson_types::StringValue>,
+    pub query: ::core::option::Option<::prost::alloc::string::String>,
     /// Cursor for the next page of results, if any.
     #[prost(message, optional, tag = "4")]
-    pub cursor: ::core::option::Option<::pbjson_types::StringValue>,
+    pub cursor: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Incoming information about a party.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

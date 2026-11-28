@@ -12,7 +12,6 @@ use super::Socket;
 use super::matches::unexpected;
 use crate::Error;
 use crate::realtime::{self, Envelope, channel_join, envelope::Message};
-use pbjson_types::BoolValue;
 use std::future::Future;
 
 /// The kind of chat channel to join.
@@ -67,12 +66,11 @@ impl Socket {
         persistence: Option<bool>,
         hidden: Option<bool>,
     ) -> impl Future<Output = Result<realtime::Channel, Error>> + Send + use<> {
-        let flag = |value| BoolValue { value };
         let reply = self.request(Message::ChannelJoin(realtime::ChannelJoin {
             target: target.to_owned(),
             r#type: channel_join::Type::from(channel_type) as i32,
-            persistence: persistence.map(flag),
-            hidden: hidden.map(flag),
+            persistence,
+            hidden,
         }));
         async move {
             match reply.await?.message {

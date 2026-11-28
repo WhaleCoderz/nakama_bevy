@@ -5,7 +5,6 @@ Open items from the reviews of PRs #1 and #2 (phases 1 and 2) and of phase 3a (t
 ## Phase 4 (social and data, REST RPC)
 
 - `xtask/src/routes_gen.rs` maps `RpcFunc` to Bearer auth even when it is called with an `http_key`. Revisit this when porting REST RPC.
-- Settle the public ergonomics of the proto wrapper types, such as `Option<pbjson_types::StringValue>`, before more endpoints expose them.
 
 ## Phase 4b (purchases)
 

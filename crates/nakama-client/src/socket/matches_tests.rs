@@ -156,7 +156,7 @@ async fn add_matchmaker_sends_every_field() {
             query: "+properties.region:eu".into(),
             string_properties: strings,
             numeric_properties: numbers,
-            count_multiple: Some(pbjson_types::Int32Value { value: 2 }),
+            count_multiple: Some(2),
         }))
     );
     let Some(Message::MatchmakerAdd(second)) = &sent[1].message else {

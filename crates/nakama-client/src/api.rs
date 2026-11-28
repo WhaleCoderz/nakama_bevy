@@ -59,4 +59,26 @@ mod tests {
         .unwrap();
         assert_eq!(v, serde_json::json!({"id": "d"}));
     }
+
+    #[test]
+    fn wrappers_are_plain_options_and_keep_presence() {
+        let request = UpdateGroupRequest {
+            group_id: "g".into(),
+            name: Some(String::new()),
+            open: Some(false),
+            ..Default::default()
+        };
+        assert_eq!(
+            serde_json::to_value(request).unwrap(),
+            serde_json::json!({"group_id": "g", "name": "", "open": false})
+        );
+        let open: Group = serde_json::from_str(r#"{"id":"g","open":false}"#).unwrap();
+        assert_eq!(open.open, Some(false));
+        let absent: Group = serde_json::from_str(r#"{"id":"g"}"#).unwrap();
+        assert_eq!(absent.open, None);
+        let zero: Friend = serde_json::from_str(r#"{"state":0}"#).unwrap();
+        assert_eq!(zero.state, Some(0));
+        let none: Friend = serde_json::from_str("{}").unwrap();
+        assert_eq!(none.state, None);
+    }
 }

@@ -320,9 +320,7 @@ impl Client {
                 token: token.to_owned(),
                 ..Default::default()
             }),
-            sync: Some(pbjson_types::BoolValue {
-                value: import_friends,
-            }),
+            sync: Some(import_friends),
         };
         self.send_credential_link(&routes::LINK_STEAM, Vec::new(), body, session)
     }

@@ -79,9 +79,7 @@ impl Socket {
         status: Option<&str>,
     ) -> impl Future<Output = Result<(), Error>> + Send + use<> {
         let reply = self.request(Message::StatusUpdate(realtime::StatusUpdate {
-            status: status.map(|value| pbjson_types::StringValue {
-                value: value.to_owned(),
-            }),
+            status: status.map(str::to_owned),
         }));
         async move { reply.await.map(drop) }
     }

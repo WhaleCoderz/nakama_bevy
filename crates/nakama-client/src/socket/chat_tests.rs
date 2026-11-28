@@ -4,7 +4,6 @@ use super::super::test_support::{Fixture, connected, envelope, fixture, session}
 use super::ChannelType;
 use crate::realtime::{self, envelope::Message};
 use crate::{Error, RealtimeErrorCode};
-use pbjson_types::BoolValue;
 use std::collections::HashMap;
 
 const CHANNEL: &str = "2...lobby";
@@ -41,8 +40,8 @@ async fn join_chat_sends_every_field_and_returns_channel() {
         Some(Message::ChannelJoin(realtime::ChannelJoin {
             target: "lobby".into(),
             r#type: 1,
-            persistence: Some(BoolValue { value: false }),
-            hidden: Some(BoolValue { value: true }),
+            persistence: Some(false),
+            hidden: Some(true),
         }))
     );
 }

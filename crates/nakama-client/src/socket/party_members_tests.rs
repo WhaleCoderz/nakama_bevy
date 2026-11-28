@@ -4,7 +4,6 @@
 use super::super::test_support::{connected, fixture, next_event, session};
 use crate::realtime::{self, envelope::Message};
 use crate::{Error, RealtimeErrorCode, RealtimeEvent};
-use pbjson_types::Int32Value;
 use std::collections::HashMap;
 
 const PARTY: &str = "p1.nakama";
@@ -32,7 +31,6 @@ fn ticket() -> realtime::PartyMatchmakerTicket {
     }
 }
 
-/// Waits for the first event `pick` accepts.
 #[tokio::test]
 async fn promote_accept_and_remove_send_the_full_presence() {
     let f = connected(|| None).await;
@@ -106,7 +104,7 @@ async fn add_matchmaker_party_sends_every_field() {
                 query: "*".into(),
                 string_properties: strings,
                 numeric_properties: numbers,
-                count_multiple: Some(Int32Value { value: 2 }),
+                count_multiple: Some(2),
             })),
             Some(Message::PartyMatchmakerAdd(realtime::PartyMatchmakerAdd {
                 party_id: PARTY.into(),

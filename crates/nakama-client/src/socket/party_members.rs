@@ -168,7 +168,7 @@ impl Socket {
             query: query.to_owned(),
             string_properties,
             numeric_properties,
-            count_multiple: count_multiple.map(|value| pbjson_types::Int32Value { value }),
+            count_multiple,
         }));
         async move {
             match reply.await?.message {

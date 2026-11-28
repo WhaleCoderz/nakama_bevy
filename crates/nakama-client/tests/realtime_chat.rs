@@ -64,9 +64,7 @@ async fn write_messages(socket: &Socket, channel_id: &str, count: usize) -> Vec<
 /// The next `ChannelMessage` event with `code`: 0 new, 1 edit, 2 removal.
 async fn next_message(events: &mut Receiver<RealtimeEvent>, code: i32) -> ChannelMessage {
     next_event(events, |event| match event {
-        RealtimeEvent::ChannelMessage(m) if m.code.as_ref().map(|c| c.value) == Some(code) => {
-            Some(m)
-        }
+        RealtimeEvent::ChannelMessage(m) if m.code == Some(code) => Some(m),
         _ => None,
     })
     .await
@@ -101,8 +99,8 @@ async fn exchange_room_messages(protocol: Protocol) {
     let ack = a.socket.write_chat_message(&channel.id, HI).await.unwrap();
     assert_eq!(ack.channel_id, channel.id);
     assert_eq!(ack.username, a.session.username());
-    assert_eq!(ack.code.map(|c| c.value), Some(0));
-    assert_eq!(ack.persistent.map(|p| p.value), Some(true));
+    assert_eq!(ack.code, Some(0));
+    assert_eq!(ack.persistent, Some(true));
     assert_eq!(ack.room_name, room);
     for events in [&mut a.events, &mut b.events] {
         let message = next_message(events, 0).await;
@@ -143,7 +141,7 @@ async fn edit_and_remove_arrive_with_codes() {
     let update = next_message(&mut b.events, 1).await;
     assert_eq!(update.message_id, sent.message_id);
     assert_eq!(update.content, edit);
-    assert_eq!(edited.code.map(|c| c.value), Some(1));
+    assert_eq!(edited.code, Some(1));
     // The sender's own edit comes back to it too.
     let own_update = next_message(&mut a.events, 1).await;
     assert_eq!(own_update.message_id, sent.message_id);
@@ -158,7 +156,7 @@ async fn edit_and_remove_arrive_with_codes() {
     let removal = next_message(&mut b.events, 2).await;
     assert_eq!(removal.message_id, sent.message_id);
     assert_eq!(removal.content, "{}");
-    assert_eq!(removed.code.map(|c| c.value), Some(2));
+    assert_eq!(removed.code, Some(2));
     let own_removal = next_message(&mut a.events, 2).await;
     assert_eq!(own_removal.message_id, sent.message_id);
     assert_eq!(own_removal.content, "{}");
@@ -228,10 +226,10 @@ async fn unpersisted_message_is_missing_from_history() {
 
     let ack = a.socket.write_chat_message(&channel.id, HI).await.unwrap();
 
-    assert_eq!(ack.persistent.map(|p| p.value), Some(false));
+    assert_eq!(ack.persistent, Some(false));
     let delivered = next_message(&mut a.events, 0).await;
     assert_eq!(delivered.message_id, ack.message_id);
-    assert_eq!(delivered.persistent.map(|p| p.value), Some(false));
+    assert_eq!(delivered.persistent, Some(false));
     // The room is new, so the history holds no message at all.
     let history = a.history(&channel.id, Some(100)).await.unwrap();
     assert!(history.messages.is_empty(), "got {history:?}");

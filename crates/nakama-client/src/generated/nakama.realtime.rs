@@ -205,10 +205,10 @@ pub struct ChannelJoin {
     pub r#type: i32,
     /// Whether messages sent on this channel should be persistent.
     #[prost(message, optional, tag = "3")]
-    pub persistence: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub persistence: ::core::option::Option<bool>,
     /// Whether the user should appear in the channel's presence list and events.
     #[prost(message, optional, tag = "4")]
-    pub hidden: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub hidden: ::core::option::Option<bool>,
 }
 /// Nested message and enum types in `ChannelJoin`.
 pub mod channel_join {
@@ -268,7 +268,7 @@ pub struct ChannelMessageAck {
     pub message_id: ::prost::alloc::string::String,
     /// The code representing a message type or category.
     #[prost(message, optional, tag = "3")]
-    pub code: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub code: ::core::option::Option<i32>,
     /// Username of the message sender.
     #[prost(string, tag = "4")]
     pub username: ::prost::alloc::string::String,
@@ -280,7 +280,7 @@ pub struct ChannelMessageAck {
     pub update_time: ::core::option::Option<::pbjson_types::Timestamp>,
     /// True if the message was persisted to the channel's history, false otherwise.
     #[prost(message, optional, tag = "7")]
-    pub persistent: ::core::option::Option<::pbjson_types::BoolValue>,
+    pub persistent: ::core::option::Option<bool>,
     /// The name of the chat room, or an empty string if this message was not sent through a chat room.
     #[prost(string, tag = "8")]
     pub room_name: ::prost::alloc::string::String,
@@ -433,7 +433,7 @@ pub struct Match {
     pub authoritative: bool,
     /// Match label, if any.
     #[prost(message, optional, tag = "3")]
-    pub label: ::core::option::Option<::pbjson_types::StringValue>,
+    pub label: ::core::option::Option<::prost::alloc::string::String>,
     /// The number of users currently in the match.
     #[prost(int32, tag = "4")]
     pub size: i32,
@@ -554,7 +554,7 @@ pub struct MatchmakerAdd {
     pub numeric_properties: ::std::collections::HashMap<::prost::alloc::string::String, f64>,
     /// Optional multiple of the count that must be satisfied.
     #[prost(message, optional, tag = "6")]
-    pub count_multiple: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub count_multiple: ::core::option::Option<i32>,
 }
 /// A successful matchmaking result.
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -789,7 +789,7 @@ pub struct PartyMatchmakerAdd {
     pub numeric_properties: ::std::collections::HashMap<::prost::alloc::string::String, f64>,
     /// Optional multiple of the count that must be satisfied.
     #[prost(message, optional, tag = "7")]
-    pub count_multiple: ::core::option::Option<::pbjson_types::Int32Value>,
+    pub count_multiple: ::core::option::Option<i32>,
 }
 /// Cancel a party matchmaking process using a ticket.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -898,7 +898,7 @@ pub struct StatusUnfollow {
 pub struct StatusUpdate {
     /// Status string to set, if not present the user will appear offline.
     #[prost(message, optional, tag = "1")]
-    pub status: ::core::option::Option<::pbjson_types::StringValue>,
+    pub status: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Represents identifying information for a stream.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -962,5 +962,5 @@ pub struct UserPresence {
     pub persistence: bool,
     /// A user-set status message for this stream, if applicable.
     #[prost(message, optional, tag = "5")]
-    pub status: ::core::option::Option<::pbjson_types::StringValue>,
+    pub status: ::core::option::Option<::prost::alloc::string::String>,
 }
