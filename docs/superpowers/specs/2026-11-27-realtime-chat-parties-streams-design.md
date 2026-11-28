@@ -33,7 +33,7 @@ Remove each item from that file when it ships.
 - **`realtime_match` example:** call `disconnect()` before `AppExit`, so the close frame does not race process exit.
 - **`SocketTransport` close-contract rustdoc:** the stream half is dropped before the driver calls `poll_close` on the sink, not after.
 - **Dev-dependency:** declare `tokio = "1.47"` in `nakama-client`'s dev-dependencies, because the driver tests use `poll_proceed`.
-- **Pin the post-delete status in `tests/account.rs::delete_account_then_get_account_fails`.** It once got 401 instead of 404. Find out which status Nakama 3.42 returns right after an account is deleted, and assert that status.
+- **Pin the post-delete status in `tests/account.rs::delete_account_then_get_account_fails`.** It once got 401 instead of 404. Find out which status Nakama 3.42 returns right after an account is deleted, and assert that status. *Design call:* if the server returns either status depending on timing, the test accepts both, and a comment names the race.
 
 ### 2.3 Not in 3b
 
@@ -159,7 +159,7 @@ The rustdoc says so, with nakama-cpp's `joinParty` as the precedent: its success
 | `remove_party_member(party_id, presence)` | `PartyRemove` | `()` | yes |
 | `close_party(party_id)` | `PartyClose` | `()` | yes |
 | `list_party_join_requests(party_id)` | `PartyJoinRequestList` | `realtime::PartyJoinRequest` | yes |
-| `add_matchmaker_party(party_id, query, min_count, max_count, string_properties, numeric_properties, count_multiple: Option<i32>)` | `PartyMatchmakerAdd` | `realtime::PartyMatchmakerTicket` | yes |
+| `add_matchmaker_party(party_id, min_count, max_count, query, string_properties, numeric_properties, count_multiple: Option<i32>)` | `PartyMatchmakerAdd` | `realtime::PartyMatchmakerTicket` | yes |
 | `remove_matchmaker_party(party_id, ticket)` | `PartyMatchmakerRemove` | `()` | yes |
 | `send_party_data(party_id, op_code, data)` | `PartyDataSend` | `()` | no, but the sender must be a member |
 | `update_party(party_id, label, open, hidden)` | `PartyUpdate` | `()` | yes |
@@ -172,6 +172,8 @@ Each rule below goes in the rustdoc, because a game will otherwise trip over it:
   - In `PartyCreate`, `open = true` means joins are accepted automatically. The proto comment says the opposite, and the rustdoc follows the server.
 - **`update_party`** replaces `open`, `hidden` and `label` together, so leaving out `open` closes the party. A hidden party with a non-empty label is rejected.
 - **`add_matchmaker_party`** needs `min_count >= 2` and `max_count >= min_count`. `count_multiple` must divide both counts. An empty `query` means `*`.
+  - *Design call:* its parameters come in the same order as 3a's `Socket::add_matchmaker` (counts, then query), not in nakama-cpp's order (query, then counts). Consistency inside the crate wins, and the PARITY cell still names `addMatchmakerParty`.
+- **`remove_party_member` on a pending join request rejects it.** The requester gets no event. Their `join_party` already resolved to `()`, so the rustdoc warns that a rejected requester never sees a `Party` event.
 - **Any membership change cancels the party's matchmaker tickets.** That covers join, leave, accept and remove.
 - **`send_party_data` reaches every member except the sender.** Unlike match data, the server acknowledges it, so the call resolves on the ack and reports errors such as "party member not found".
 - **`presence` arguments** must carry the member's `user_id`, `session_id` and `username`, as received in the party's presences.
@@ -238,6 +240,7 @@ Related changes:
     - Joining pushes a `PartyJoinRequest` to the leader, which `list_party_join_requests` also returns.
     - Accepting gives the joiner a `Party` event.
     - Removing a member gives that member a `PartyClose`.
+    - Rejecting a pending request with `remove_party_member` gives the requester no event within a bounded wait.
   - **Leadership.** Promoting pushes `PartyLeader`. A non-leader action is pinned to its error.
   - **Data and updates.** Party data reaches the other member but not the sender. `update_party` pushes `PartyUpdate` to everyone.
   - **Matchmaking.**
@@ -285,6 +288,7 @@ Related changes:
 - **Names.** Choose type, method, variant and message names, and keep the nakama-cpp names in the rustdoc and in the PARITY cells. The names in §6 are suggestions, except where a table fixes the method's parameters.
 - **The channel-type enum.** Decide whether it is the re-exported generated enum or a wrapper.
 - **The path-expansion helper.** Choose its shape and its home (`client/request.rs` or the route table).
+- **The forwarder's writers.** `SocketWriters` grows from 8 to 20 `MessageWriter`s. If that passes the `#[derive(SystemParam)]` field limit, group the writers, for example by chat, party and stream. Each event still takes one forwarder line.
 - **Live checks to run, then document in the rustdoc.** Each one was read from server source but not yet run:
   - `party_data_send` with a `cid` gets its ack;
   - `party_leave` for a party the user is not in still acks;
