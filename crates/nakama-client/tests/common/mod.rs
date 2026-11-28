@@ -5,7 +5,8 @@
 use nakama_client::api::group_user_list::group_user::State;
 use nakama_client::api::user_group_list::user_group;
 use nakama_client::api::{
-    CreateGroupRequest, Group, GroupList, GroupUserList, UpdateGroupRequest, UserGroupList,
+    CreateGroupRequest, Group, GroupList, GroupUserList, ListGroupsRequest, UpdateGroupRequest,
+    UserGroupList,
 };
 use nakama_client::realtime::UserPresence;
 use nakama_client::{
@@ -18,13 +19,25 @@ use std::time::Duration;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::broadcast::{self, error::TryRecvError};
 
-/// A client for the server at `NAKAMA_HOST`:`NAKAMA_PORT` (default
-/// `127.0.0.1:7350`) using the `defaultkey` server key.
-pub fn client() -> Client {
+/// The host and port of the test server: `NAKAMA_HOST` (default `127.0.0.1`)
+/// and `NAKAMA_PORT` (default `7350`).
+fn server_addr() -> (String, u16) {
     let host = std::env::var("NAKAMA_HOST").unwrap_or_else(|_| "127.0.0.1".to_owned());
     let port = std::env::var("NAKAMA_PORT").map_or(7350, |port| {
         port.parse().expect("NAKAMA_PORT must be a port number")
     });
+    (host, port)
+}
+
+/// The base URL of the test server, for the tests that send a raw request.
+pub fn server_url() -> String {
+    let (host, port) = server_addr();
+    format!("http://{host}:{port}")
+}
+
+/// A client for the test server using the `defaultkey` server key.
+pub fn client() -> Client {
+    let (host, port) = server_addr();
     let config = ClientConfig {
         server_key: "defaultkey".to_owned(),
         host,
@@ -293,8 +306,15 @@ pub async fn lgroups(
     limit: Option<i32>,
     cursor: Option<&str>,
 ) -> GroupList {
-    let list = client.list_groups(viewer, name, lang, members, open, limit, cursor);
-    list.await.unwrap()
+    let request = ListGroupsRequest {
+        name: name.unwrap_or_default().to_owned(),
+        lang_tag: lang.unwrap_or_default().to_owned(),
+        members,
+        open,
+        limit,
+        cursor: cursor.unwrap_or_default().to_owned(),
+    };
+    client.list_groups(viewer, request).await.unwrap()
 }
 
 /// The group named `name`, as `list_groups` finds it by exact name.

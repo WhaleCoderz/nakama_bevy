@@ -9,12 +9,14 @@ mod common;
 use common::{
     Act, LIMIT, NIL_ID, NO_DELETE, NO_PERMISSION, NO_UPDATE, UNKNOWN_ID, act,
     assert_api_error_message, client, create, device_session, expect, find, invalid, lgroups,
-    not_found, page, rename, request, ugroups, unique,
+    not_found, page, rename, request, server_url, ugroups, unique,
 };
 use nakama_client::api::group_user_list::group_user::State;
 use nakama_client::api::user_group_list::user_group;
-use nakama_client::api::{CreateGroupRequest, UpdateGroupRequest};
+use nakama_client::api::{CreateGroupRequest, ListGroupsRequest, UpdateGroupRequest};
+use nakama_client::transport::{HttpMethod, HttpRequest, HttpTransport, ReqwestTransport};
 use nakama_client::{Client, Error, GrpcCode, Session};
+use std::time::Duration;
 
 const BAD_ID: &str = "Group ID must be a valid ID.";
 
@@ -83,6 +85,16 @@ async fn by_name(client: &Client, s: &Session, name: &str) -> Vec<String> {
     let mut names: Vec<_> = list.groups.into_iter().map(|g| g.name).collect();
     names.sort();
     names
+}
+
+/// A request for `name` (a `name` filter, or none) with one more field set.
+fn filter(name: Option<&str>, set: impl FnOnce(&mut ListGroupsRequest)) -> ListGroupsRequest {
+    let mut request = ListGroupsRequest {
+        name: name.unwrap_or_default().to_owned(),
+        ..Default::default()
+    };
+    set(&mut request);
+    request
 }
 
 #[tokio::test]
@@ -270,19 +282,19 @@ async fn list_groups_name_matching_and_exclusivity() {
     let name = name.as_deref();
     invalid(
         client
-            .list_groups(&s, name, Some("pt"), None, None, None, None)
+            .list_groups(&s, filter(name, |r| r.lang_tag = "pt".to_owned()))
             .await,
         message,
     );
     invalid(
         client
-            .list_groups(&s, name, None, None, Some(true), None, None)
+            .list_groups(&s, filter(name, |r| r.open = Some(true)))
             .await,
         message,
     );
     invalid(
         client
-            .list_groups(&s, name, None, Some(1), None, None, None)
+            .list_groups(&s, filter(name, |r| r.members = Some(1)))
             .await,
         message,
     );
@@ -308,10 +320,14 @@ async fn list_groups_pages_and_limits() {
     assert_eq!(all.groups.len(), 3);
     assert_eq!(all.cursor, "");
     for limit in [0, 101, -1] {
-        let list = client.list_groups(&s, name, None, None, None, Some(limit), None);
+        let list = client.list_groups(&s, filter(name, |r| r.limit = Some(limit)));
         invalid(list.await, LIMIT);
     }
-    let garbage = client.list_groups(&s, None, None, None, None, None, Some("garbage"));
+    let garbage = ListGroupsRequest {
+        cursor: "garbage".to_owned(),
+        ..Default::default()
+    };
+    let garbage = client.list_groups(&s, garbage);
     let message = "Error while trying to list groups.";
     assert_api_error_message(garbage.await, 500, GrpcCode::Internal, message);
 }
@@ -527,4 +543,31 @@ async fn user_group_list_filters_and_limits() {
     }
     let junk = client.list_user_groups(&s, &s.user_id(), None, None, Some("junk"));
     invalid(junk.await, "Cursor is invalid.");
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn empty_name_and_lang_tag_keys_mean_no_filter() {
+    let client = client();
+    let s = device_session(&client).await;
+    create(&client, &s, &unique("grp"), true, 10).await;
+    // The struct form sends no key for an empty `name` or `lang_tag`. Here the
+    // keys are sent empty, as 4a's `Some("")` did.
+    let request = HttpRequest {
+        method: HttpMethod::Get,
+        url: format!("{}/v2/group?name=&lang_tag=&limit=1", server_url()),
+        headers: vec![("Authorization".to_owned(), format!("Bearer {}", s.token()))],
+        body: None,
+        timeout: Duration::from_secs(10),
+    };
+
+    let response = ReqwestTransport::with_default_tls()
+        .unwrap()
+        .send(request)
+        .await
+        .unwrap();
+
+    assert_eq!(response.status, 200);
+    let list: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
+    assert_eq!(list["groups"].as_array().map(Vec::len), Some(1));
 }

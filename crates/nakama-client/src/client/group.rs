@@ -1,6 +1,7 @@
 //! Group lifecycle endpoints: create, update, delete, join, leave and list.
 
 use super::Client;
+use super::query::Query;
 use super::refresh::{bearer_call, bearer_call_unit_at};
 use super::request::{NO_BODY, expand_path};
 use crate::routes::Route;
@@ -153,11 +154,17 @@ impl Client {
 
     /// Lists groups, a page at a time.
     ///
-    /// `name` filters by name, `lang_tag` by language, `members` by member
-    /// count, and `open` by whether the group is open. `None` sends no key.
-    /// `cursor` is the `cursor` of an earlier page.
+    /// The whole [`api::ListGroupsRequest`] is the query. `name` filters by
+    /// name, `lang_tag` by language, `members` by member count, and `open` by
+    /// whether the group is open. `cursor` is the `cursor` of an earlier
+    /// page. A `None` and an empty `name`, `lang_tag` or `cursor` send no key.
+    /// The keys go in the order `name`, `lang_tag`, `members`, `open`,
+    /// `limit`, `cursor`.
     ///
     /// Checked against Nakama 3.42:
+    /// - an empty `name` or `lang_tag` means no filter: the server answers a
+    ///   request that sends either key empty like one that leaves it out.
+    ///   This method sends no key for them;
     /// - `name` cannot be combined with `lang_tag`, `members` or `open`: 400
     ///   `name filter cannot be combined with any other filter`. The other
     ///   three combine (but see the paging caveat below);
@@ -191,29 +198,20 @@ impl Client {
     ///
     /// nakama-cpp: `listGroups` (which has no `lang_tag`, `members` or
     /// `open`).
-    #[allow(clippy::too_many_arguments)]
     pub fn list_groups(
         &self,
         session: &Session,
-        name: Option<&str>,
-        lang_tag: Option<&str>,
-        members: Option<i32>,
-        open: Option<bool>,
-        limit: Option<i32>,
-        cursor: Option<&str>,
+        request: api::ListGroupsRequest,
     ) -> impl Future<Output = Result<api::GroupList, Error>> + Send + use<> {
         let session = session.clone();
-        let query: Vec<(&str, String)> = [
-            ("name", name.map(str::to_owned)),
-            ("lang_tag", lang_tag.map(str::to_owned)),
-            ("members", members.map(|v| v.to_string())),
-            ("open", open.map(|v| v.to_string())),
-            ("limit", limit.map(|v| v.to_string())),
-            ("cursor", cursor.map(str::to_owned)),
-        ]
-        .into_iter()
-        .filter_map(|(key, value)| value.map(|value| (key, value)))
-        .collect();
+        let query = Query::new()
+            .text("name", &request.name)
+            .text("lang_tag", &request.lang_tag)
+            .optional("members", request.members)
+            .optional("open", request.open)
+            .optional("limit", request.limit)
+            .text("cursor", &request.cursor)
+            .into_pairs();
         self.run(move |inner| async move {
             bearer_call(&inner, &routes::LIST_GROUPS, &query, NO_BODY, &session).await
         })
@@ -319,19 +317,16 @@ mod tests {
         let reply = json!({"groups": [{"id": "g1"}], "cursor": "n"});
         let fake = FakeHttpTransport::new(move |_| json_response(200, reply.clone()));
         let session = session();
+        let request = api::ListGroupsRequest {
+            name: "Clã%".to_owned(),
+            lang_tag: "pt".to_owned(),
+            members: Some(5),
+            open: Some(false),
+            limit: Some(10),
+            cursor: "c1".to_owned(),
+        };
 
-        let list = client(&fake)
-            .list_groups(
-                &session,
-                Some("Clã%"),
-                Some("pt"),
-                Some(5),
-                Some(false),
-                Some(10),
-                Some("c1"),
-            )
-            .await
-            .unwrap();
+        let list = client(&fake).list_groups(&session, request).await.unwrap();
 
         let sent = &fake.requests()[0];
         let expected = format!("Bearer {}", session.token());
@@ -349,16 +344,34 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn list_groups_sends_no_query_for_none() {
+    async fn list_groups_sends_no_query_for_default() {
         let fake = FakeHttpTransport::new(|_| json_response(200, json!({})));
 
         client(&fake)
-            .list_groups(&session(), None, None, None, None, None, None)
+            .list_groups(&session(), Default::default())
             .await
             .unwrap();
 
         let url = &fake.requests()[0].url;
         assert!(url.ends_with("/v2/group"), "got {url}");
         assert!(!url.contains('?'), "got {url}");
+    }
+
+    #[tokio::test]
+    async fn list_groups_sends_zero_and_false() {
+        let fake = FakeHttpTransport::new(|_| json_response(200, json!({})));
+        let request = api::ListGroupsRequest {
+            members: Some(0),
+            open: Some(false),
+            ..Default::default()
+        };
+
+        client(&fake)
+            .list_groups(&session(), request)
+            .await
+            .unwrap();
+
+        let url = &fake.requests()[0].url;
+        assert!(url.ends_with("/v2/group?members=0&open=false"), "got {url}");
     }
 }

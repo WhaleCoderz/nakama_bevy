@@ -10,6 +10,7 @@ mod group_members;
 mod link;
 mod notification;
 mod party;
+mod query;
 mod refresh;
 mod request;
 

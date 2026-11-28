@@ -36,7 +36,6 @@ Open items from the reviews of the phases so far, from phase 1 to phase 4a (frie
 - Decide whether to rename the Bevy `MatchmakerMatched` message so it matches its siblings' suffix style.
 - Consider a typed `list_parties` cursor that carries its own `limit`, `open` and `query`, so a mismatched reuse cannot happen through this crate.
 - Verify the socket's dial race on Windows and macOS.
-- `Client::list_groups` takes six positional `Option`s (`name`, `lang_tag`, `members`, `open`, `limit`, `cursor`), so a swapped `members` and `limit`, or `name` and `lang_tag`, compiles silently. Consider a filter struct before 1.0.
 
 ## xtask (low priority)
 
