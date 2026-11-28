@@ -211,13 +211,11 @@ fn chat_messages() -> Vec<envelope::Message> {
             user_id_one: "u1".into(),
             user_id_two: "u2".into(),
         }),
-        M::ChannelMessage(ApiChannelMessage {
+        M::ChannelMessageAck(ChannelMessageAck {
             channel_id: "c".into(),
             message_id: "m".into(),
-            code: Some(Int32Value { value: 1 }),
-            sender_id: "u".into(),
+            code: Some(Int32Value { value: 2 }),
             username: "bob".into(),
-            content: "{}".into(),
             create_time: Some(Timestamp {
                 seconds: 1,
                 nanos: 2,
@@ -232,11 +230,19 @@ fn chat_messages() -> Vec<envelope::Message> {
             user_id_one: "u1".into(),
             user_id_two: "u2".into(),
         }),
-        M::ChannelMessageAck(ChannelMessageAck {
+    ]
+}
+
+fn channel_events() -> Vec<envelope::Message> {
+    use envelope::Message as M;
+    vec![
+        M::ChannelMessage(ApiChannelMessage {
             channel_id: "c".into(),
             message_id: "m".into(),
-            code: Some(Int32Value { value: 2 }),
+            code: Some(Int32Value { value: 1 }),
+            sender_id: "u".into(),
             username: "bob".into(),
+            content: "{}".into(),
             create_time: Some(Timestamp {
                 seconds: 1,
                 nanos: 2,
@@ -420,6 +426,7 @@ fn every_message() -> Vec<envelope::Message> {
         match_messages(),
         matchmaker_messages(),
         chat_messages(),
+        channel_events(),
         chat_requests(),
         stream_messages(),
         party_requests(),
