@@ -61,8 +61,32 @@ pub(crate) async fn bearer_call_at<B: Serialize, T: DeserializeOwned>(
     body: Option<&B>,
     session: &Session,
 ) -> Result<T, Error> {
-    with_bearer(inner, session, true, |data| async move {
-        call_at(inner, route, path, query, body, Some(&data.token)).await
+    with_bearer(
+        inner,
+        session,
+        |_| true,
+        |data| async move { call_at(inner, route, path, query, body, Some(&data.token)).await },
+    )
+    .await
+}
+
+/// Nakama's own 401 message for a bad or expired token on the RPC route
+/// (3.42 `server/api_rpc.go:37`).
+const RPC_TOKEN_REJECTED: &str = "Auth token invalid";
+
+/// Like [`bearer_call_at`], for RPC functions: a function can fail with
+/// `Unauthenticated` itself, which Nakama also sends as a 401, so only the
+/// server's own token rejection refreshes and resends.
+pub(crate) async fn rpc_call_at<B: Serialize, T: DeserializeOwned>(
+    inner: &Inner,
+    route: &Route,
+    path: &str,
+    body: Option<&B>,
+    session: &Session,
+) -> Result<T, Error> {
+    let rejected = |message: &str| message == RPC_TOKEN_REJECTED;
+    with_bearer(inner, session, rejected, |data| async move {
+        call_at(inner, route, path, &[], body, Some(&data.token)).await
     })
     .await
 }
@@ -88,7 +112,7 @@ pub(crate) async fn bearer_call_unit_at<B: Serialize>(
     body: Option<&B>,
     session: &Session,
 ) -> Result<(), Error> {
-    with_bearer(inner, session, true, |data| async move {
+    with_bearer(inner, session, |_| true, |data| async move {
         call_unit_at(inner, route, path, query, body, Some(&data.token)).await
     })
     .await
@@ -106,20 +130,24 @@ pub(crate) async fn credential_call_unit<B: Serialize>(
     body: Option<&B>,
     session: &Session,
 ) -> Result<(), Error> {
-    with_bearer(inner, session, false, |data| async move {
-        call_unit(inner, route, query, body, Some(&data.token)).await
-    })
+    with_bearer(
+        inner,
+        session,
+        |_| false,
+        |data| async move { call_unit(inner, route, query, body, Some(&data.token)).await },
+    )
     .await
 }
 
 /// Runs `send` with a snapshot of the session, whose token goes in the
 /// `Authorization` header: refresh first when expiring and, with
-/// `retry_on_401`, refresh and resend once after a 401 with the new snapshot.
-/// With `auto_refresh` off, `send` runs once.
+/// `retry_on_401` (called with the 401's message) returning true, refresh and
+/// resend once after a 401 with the new snapshot. With `auto_refresh` off,
+/// `send` runs once.
 pub(super) async fn with_bearer<T, F, Fut>(
     inner: &Inner,
     session: &Session,
-    retry_on_401: bool,
+    retry_on_401: fn(&str) -> bool,
     send: F,
 ) -> Result<T, Error>
 where
@@ -132,9 +160,11 @@ where
     let refreshed = ensure_fresh(inner, session).await?;
     let sent = session.data();
     match send(Arc::clone(&sent)).await {
-        Err(Error::Api { status: 401, .. })
-            if retry_on_401 && !refreshed && has_refresh_token(session) =>
-        {
+        Err(Error::Api {
+            status: 401,
+            ref message,
+            ..
+        }) if retry_on_401(message) && !refreshed && has_refresh_token(session) => {
             refresh_if_token_unchanged(inner, session, &sent.token).await?;
             send(session.data()).await
         }

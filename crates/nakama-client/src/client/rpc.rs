@@ -1,7 +1,7 @@
 //! REST RPC: calls a server runtime function with a session or the HTTP key.
 
 use super::Client;
-use super::refresh::bearer_call_at;
+use super::refresh::rpc_call_at;
 use super::request::{call_at, expand_path, path_segments};
 use crate::routes::{self, Route, RouteAuth};
 use crate::{Error, Session, api};
@@ -64,6 +64,11 @@ impl Client {
     /// - A function that fails gets its own status: the test server's error
     ///   function returns 500 `Internal` with the function's message.
     /// - An unknown `id` gets 404 `NotFound` `RPC function not found`.
+    /// - A function that fails with `Unauthenticated` (code 16) gets 401,
+    ///   since Nakama maps the function's code to the HTTP status
+    ///   (`server/api_rpc.go:219-223`). That 401 is returned as is. Only
+    ///   Nakama's own `Auth token invalid` 401 refreshes the session and
+    ///   resends once, so one call never runs the function twice.
     ///
     /// nakama-cpp: `rpc`.
     pub fn rpc(
@@ -77,15 +82,7 @@ impl Client {
         let body = payload.map(str::to_owned);
         self.run(move |inner| async move {
             // The generated route stays Bearer for the session method.
-            bearer_call_at(
-                &inner,
-                &routes::RPC_FUNC,
-                &path?,
-                &[],
-                body.as_ref(),
-                &session,
-            )
-            .await
+            rpc_call_at(&inner, &routes::RPC_FUNC, &path?, body.as_ref(), &session).await
         })
     }
 
@@ -135,7 +132,9 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::HttpKey;
-    use crate::client::fixtures::{FAR_FUTURE, client, header, json_body};
+    use crate::client::fixtures::{
+        FAR_FUTURE, REFRESH_PATH, client, header, json_body, path, paths, refresh_response,
+    };
     use crate::testing::{FakeHttpTransport, fake_jwt, json_response};
     use crate::transport::HttpMethod;
     use crate::{Error, GrpcCode, Session};
@@ -212,6 +211,38 @@ mod tests {
             client.rpc(&session(), id, None).await.unwrap();
         }
         assert_eq!(fake.requests().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn rpc_resends_once_after_the_server_rejects_the_token() {
+        let rpc_calls = std::sync::atomic::AtomicUsize::new(0);
+        let fake = FakeHttpTransport::new(move |request| {
+            if path(request) == REFRESH_PATH {
+                return json_response(200, refresh_response());
+            }
+            let n = rpc_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if n == 0 {
+                json_response(401, json!({"code": 16, "message": "Auth token invalid"}))
+            } else {
+                json_response(200, json!({"payload": "ok"}))
+            }
+        });
+
+        let rpc = client(&fake).rpc(&session(), "f", None).await.unwrap();
+
+        assert_eq!(rpc.payload, "ok");
+        assert_eq!(paths(&fake), ["/v2/rpc/f", REFRESH_PATH, "/v2/rpc/f"]);
+    }
+
+    #[tokio::test]
+    async fn rpc_returns_a_function_401_without_resending() {
+        let body = json!({"code": 16, "message": "not allowed"});
+        let fake = FakeHttpTransport::new(move |_| json_response(401, body.clone()));
+
+        let err = client(&fake).rpc(&session(), "f", None).await.unwrap_err();
+
+        assert!(matches!(err, Error::Api { status: 401, .. }), "{err:?}");
+        assert_eq!(fake.requests().len(), 1);
     }
 
     #[tokio::test]

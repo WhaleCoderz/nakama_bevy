@@ -57,14 +57,19 @@ impl Client {
         let session = session.clone();
         self.run(move |inner| async move {
             let inner = &*inner;
-            with_bearer(inner, &session, true, |data| async move {
-                let body = api::SessionLogoutRequest {
-                    token: data.token.clone(),
-                    refresh_token: data.refresh_token.clone(),
-                };
-                let route = &routes::SESSION_LOGOUT;
-                call_unit(inner, route, &[], Some(&body), Some(&data.token)).await
-            })
+            with_bearer(
+                inner,
+                &session,
+                |_| true,
+                |data| async move {
+                    let body = api::SessionLogoutRequest {
+                        token: data.token.clone(),
+                        refresh_token: data.refresh_token.clone(),
+                    };
+                    let route = &routes::SESSION_LOGOUT;
+                    call_unit(inner, route, &[], Some(&body), Some(&data.token)).await
+                },
+            )
             .await
         })
     }
