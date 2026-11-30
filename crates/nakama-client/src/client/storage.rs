@@ -3,7 +3,7 @@
 use super::Client;
 use super::query::Query;
 use super::refresh::{bearer_call, bearer_call_at, bearer_call_unit};
-use super::request::expand_path;
+use super::request::{expand_path, path_segment};
 use crate::{Error, Session, api, routes};
 use std::future::Future;
 
@@ -75,7 +75,10 @@ impl Client {
     /// back as `{"hp": 10}`): compare parsed JSON, not text.
     ///
     /// `version` is the optimistic-concurrency guard:
-    /// - `""` writes whatever is stored, and the ack carries a new version.
+    /// - `""` overwrites whatever is stored. The version is the md5 of the
+    ///   `value` text as sent (3.42 `core_storage.go`), so rewriting the same
+    ///   text returns the same version, and the same JSON spaced differently
+    ///   returns another.
     /// - `"*"` writes only if the object does not exist yet.
     /// - A hash writes only if it is the stored object's current version.
     ///
@@ -92,6 +95,13 @@ impl Client {
     ///   permission supplied. It must be either 0 or 1.`.
     /// - Overwriting an object whose write permission is `NoWrite` gets
     ///   `InvalidArgument` `Storage write rejected - permission denied.`.
+    ///
+    /// Also pinned: an empty `value`, which `..Default::default()` leaves,
+    /// gets the `Invalid collection or key value supplied. They must be
+    /// set.` message above, not the JSON-object one. One rejected object
+    /// rolls back the whole batch, and none is stored. A key repeated in one
+    /// batch is accepted with one ack per entry; the last entry is stored and
+    /// the first ack's version is already stale.
     ///
     /// An empty list is accepted and returns no acks.
     ///
@@ -118,9 +128,10 @@ impl Client {
     ///   user reads only `PublicRead` ones. Nobody reads a `NoRead` object
     ///   through this API, its owner included.
     /// - `user_id` names the owner and must be set for a user's object: an
-    ///   empty `user_id` does not mean "mine" and finds nothing. A malformed
-    ///   one gets 400 `InvalidArgument` `Invalid user ID - make sure user ID
-    ///   is a valid UUID.`.
+    ///   empty `user_id` does not mean "mine", it addresses the objects the
+    ///   server runtime owns. A malformed one, and an explicit nil UUID,
+    ///   get 400 `InvalidArgument` `Invalid user ID - make sure user ID is a
+    ///   valid UUID.`.
     /// - Compare `value` as parsed JSON, since the server re-serialises it.
     ///
     /// nakama-cpp: `readStorageObjects`.
@@ -139,15 +150,23 @@ impl Client {
 
     /// Lists the objects of a collection, a page at a time.
     ///
-    /// `collection` is percent-encoded into the path. Pass the next page's
-    /// `cursor` from the previous reply; an empty reply cursor is the last
-    /// page. The server's order is not part of the contract.
+    /// `collection` is percent-encoded into the path, but it must not
+    /// contain `/`: that returns [`Error::InvalidArgument`] without sending a
+    /// request. Nakama 3.42 decodes `%2F` before routing, so `x/y` would
+    /// reach the user-scoped twin route `/v2/storage/{collection}/{userId}`
+    /// and could silently list another collection's public objects.
+    ///
+    /// Pass the next page's `cursor` from the previous reply; an empty reply
+    /// cursor is the last page. As observed on 3.42, the server orders a
+    /// list by read permission, then key, then user id; the order is not a
+    /// documented guarantee.
     ///
     /// Pinned against Nakama 3.42:
     /// - `user_id: None` lists the `PublicRead` objects of every user in the
-    ///   collection. `Some(id)` lists that user's objects the session may
-    ///   read: all of them for the session's own id, only the public ones
-    ///   for another user.
+    ///   collection, server-owned ones included. `Some(id)` lists that
+    ///   user's objects the session may read: the session's own `OwnerRead`
+    ///   and `PublicRead` objects (a `NoRead` one is left out), only the
+    ///   public ones for another user.
     /// - `limit: None` returns **one** object, not a page, and a cursor
     ///   while more remain. The server accepts 1 to 100; `Some(0)`,
     ///   `Some(101)` and negatives get 400 `InvalidArgument` `Invalid limit -
@@ -155,10 +174,10 @@ impl Client {
     /// - A malformed `user_id` gets 400 `Invalid user ID - make sure user ID
     ///   is a valid UUID.` and a malformed `cursor` gets 400 `Malformed
     ///   cursor was used.`.
-    /// - An unknown collection, and an empty `collection` (which reaches the
-    ///   `/v2/storage` route), list no objects and return 200.
+    /// - An unknown collection, and an empty `collection` (the list handler
+    ///   runs with an empty name), list no objects and return 200.
     ///
-    /// nakama-cpp: `listStorageObjects`.
+    /// nakama-cpp: `listStorageObjects`, `listUsersStorageObjects`.
     pub fn list_storage_objects(
         &self,
         session: &Session,
@@ -168,10 +187,12 @@ impl Client {
         cursor: Option<&str>,
     ) -> impl Future<Output = Result<api::StorageObjectList, Error>> + Send + use<> {
         let session = session.clone();
-        let path = expand_path(
-            routes::LIST_STORAGE_OBJECTS.path,
-            &[("collection", collection)],
-        );
+        let path = path_segment("collection", collection).and_then(|collection| {
+            expand_path(
+                routes::LIST_STORAGE_OBJECTS.path,
+                &[("collection", collection)],
+            )
+        });
         let query = Query::new()
             .optional("user_id", user_id)
             .optional("limit", limit)
@@ -221,11 +242,11 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::{StoragePermissionRead, StoragePermissionWrite};
-    use crate::Session;
     use crate::api;
     use crate::client::fixtures::{FAR_FUTURE, client, header, json_body};
     use crate::testing::{FakeHttpTransport, fake_jwt, json_response};
     use crate::transport::HttpMethod;
+    use crate::{Error, Session};
     use serde_json::json;
 
     fn session() -> Session {
@@ -319,6 +340,21 @@ mod tests {
             "got {}",
             requests[1].url
         );
+    }
+
+    #[tokio::test]
+    async fn list_storage_objects_rejects_a_slash_in_the_collection() {
+        let fake = FakeHttpTransport::new(|_| json_response(200, json!({})));
+
+        let result = client(&fake)
+            .list_storage_objects(&session(), "a/b", None, None, None)
+            .await;
+
+        assert!(
+            matches!(result, Err(Error::InvalidArgument(_))),
+            "got {result:?}"
+        );
+        assert!(fake.requests().is_empty());
     }
 
     #[tokio::test]

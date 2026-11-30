@@ -32,6 +32,12 @@ pub enum Error {
     /// The response body did not match the expected type.
     #[error("failed to decode response: {0}")]
     Decode(String),
+    /// An argument failed a client-side check, before any request was sent.
+    ///
+    /// The message names the argument and the reason. It never holds a
+    /// secret.
+    #[error("invalid argument: {0}")]
+    InvalidArgument(String),
     /// Unexpected internal failure, for example a task join error.
     #[error("internal error: {0}")]
     Internal(String),

@@ -137,6 +137,10 @@ async fn version_guards_writes() {
     assert_eq!(stored[0].version, second);
     let overwrite = write(&c, &a, vec![object(&col, "k", r#"{"n":3}"#)]).await;
     assert_ne!(overwrite[0], second);
+    let same = write(&c, &a, vec![object(&col, "k", r#"{"n":3}"#)]).await;
+    assert_eq!(same[0], overwrite[0], "the version follows the value text");
+    let spaced = write(&c, &a, vec![object(&col, "k", r#"{"n": 3}"#)]).await;
+    assert_ne!(spaced[0], same[0]);
 }
 
 #[tokio::test]
@@ -170,6 +174,38 @@ fn permitted(
     write: StoragePermissionWrite,
 ) -> WriteStorageObject {
     with_permissions(object(collection, key, "{}"), read, write)
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn a_batch_is_all_or_nothing_and_repeated_keys_keep_the_last() {
+    let c = client();
+    let a = device_session(&c).await;
+    let col = unique("saves");
+
+    let empty = c
+        .write_storage_objects(&a, vec![object(&col, "k", "")])
+        .await;
+    invalid(empty, BAD_NAME);
+    let batch = vec![object(&col, "good", "{}"), object(&col, "bad", "[1]")];
+    invalid(c.write_storage_objects(&a, batch).await, NOT_OBJECT);
+    assert!(read(&c, &a, &col, "good", &a).await.is_empty());
+
+    let twice = vec![
+        object(&col, "k", r#"{"n":1}"#),
+        object(&col, "k", r#"{"n":2}"#),
+    ];
+    let versions = write(&c, &a, twice).await;
+    assert_eq!(versions.len(), 2);
+    let stored = read(&c, &a, &col, "k", &a).await;
+    assert_eq!(
+        serde_json::from_str::<Value>(&stored[0].value).unwrap(),
+        json!({"n": 2})
+    );
+    assert_eq!(stored[0].version, versions[1]);
+    let stale = with_version(object(&col, "k", "{}"), &versions[0]);
+    let result = c.write_storage_objects(&a, vec![stale]).await;
+    assert_api_error_message(result, 400, GrpcCode::FailedPrecondition, STALE);
 }
 
 #[tokio::test]
@@ -231,6 +267,11 @@ async fn read_and_write_reject_bad_owners_and_permissions() {
         ..id(&col, "pub", &a)
     };
     invalid(c.read_storage_objects(&a, vec![bad_owner]).await, BAD_USER);
+    let nil_owner = ReadStorageObjectId {
+        user_id: "00000000-0000-0000-0000-000000000000".to_owned(),
+        ..id(&col, "pub", &a)
+    };
+    invalid(c.read_storage_objects(&a, vec![nil_owner]).await, BAD_USER);
     let mut bad_read = object(&col, "bad", "{}");
     bad_read.permission_read = Some(9);
     let message = "Invalid Read permission supplied. It must be either 0, 1 or 2.";
@@ -276,8 +317,8 @@ async fn no_write_blocks_client_updates() {
 /// The most pages a paging loop may fetch before the test fails.
 const MAX_PAGES: usize = 10;
 
-/// Two users and a collection: `a` has public `a`, `b`, `c` and owner-only
-/// `private`; `b` has public `bpub`.
+/// Two users and a collection: `a` has public `a`, `b`, `c`, owner-only
+/// `private` and unreadable `hidden`; `b` has public `bpub`.
 async fn seeded() -> (Client, Session, Session, String) {
     let c = client();
     let (a, b) = (device_session(&c).await, device_session(&c).await);
@@ -291,6 +332,12 @@ async fn seeded() -> (Client, Session, Session, String) {
         public("b"),
         public("c"),
         object(&col, "private", "{}"),
+        permitted(
+            &col,
+            "hidden",
+            StoragePermissionRead::NoRead,
+            StoragePermissionWrite::OwnerWrite,
+        ),
     ];
     write(&c, &a, mine).await;
     write(&c, &b, vec![public("bpub")]).await;
@@ -382,6 +429,24 @@ async fn list_rejects_bad_arguments() {
         .await
         .unwrap();
     assert!(empty.objects.is_empty());
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn list_rejects_a_slash_in_the_collection() {
+    let c = client();
+    let a = device_session(&c).await;
+    let twin = format!("{}/{}", unique("saves"), a.user_id());
+
+    for collection in ["x/y", twin.as_str(), "/", "x/"] {
+        let result = c
+            .list_storage_objects(&a, collection, None, None, None)
+            .await;
+        assert!(
+            matches!(result, Err(nakama_client::Error::InvalidArgument(_))),
+            "{collection}: {result:?}"
+        );
+    }
 }
 
 #[tokio::test]

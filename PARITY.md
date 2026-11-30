@@ -62,7 +62,7 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | ListMatches | REST | listMatches |  |  | todo |
 | ListNotifications | REST | listNotifications | `Client::list_notifications` | `tests/notifications.rs::friend_request_leaves_a_stored_notification` | done |
 | ListParties | REST | — | `Client::list_parties` | `tests/realtime_party.rs::list_parties_finds_open_by_label_and_never_hidden`, `tests/realtime_party.rs::list_parties_limit_out_of_range_is_invalid`, `tests/realtime_party.rs::list_parties_cursor_pages_only_with_its_own_filters` | done |
-| ListStorageObjects | REST | listStorageObjects | `Client::list_storage_objects` | `tests/storage.rs::list_pages_every_object_once` | done |
+| ListStorageObjects | REST | listStorageObjects, listUsersStorageObjects | `Client::list_storage_objects` | `tests/storage.rs::list_pages_every_object_once` | done |
 | ListSubscriptions | REST | — |  |  | todo |
 | ListTournamentRecords | REST | listTournamentRecords |  |  | todo |
 | ListTournamentRecordsAroundOwner | REST | listTournamentRecordsAroundOwner |  |  | todo |

@@ -74,6 +74,20 @@ const PATH_VALUE: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'_')
     .remove(b'~');
 
+/// Checks that `value` can be a single path segment: it must not contain `/`.
+///
+/// Nakama 3.42 decodes `%2F` before it routes a request, so an id with a `/`
+/// would reach a different route than the one the method targets. Returns
+/// `value` unchanged, or [`Error::InvalidArgument`] naming `name`.
+pub(crate) fn path_segment<'a>(name: &str, value: &'a str) -> Result<&'a str, Error> {
+    if value.contains('/') {
+        return Err(Error::InvalidArgument(format!(
+            "{name} must not contain '/': the server decodes %2F before routing"
+        )));
+    }
+    Ok(value)
+}
+
 /// Replaces each `{name}` in a route's path template with its percent-encoded
 /// value from `params`. A placeholder without a value, or a value without a
 /// placeholder, is [`Error::Internal`]: it is a bug in the caller.
@@ -304,6 +318,19 @@ mod tests {
     fn expand_path_encodes_each_value() {
         let path = expand_path("/v2/channel/{channelId}", &[("channelId", "2...my room/é")]);
         assert_eq!(path, Ok("/v2/channel/2...my%20room%2F%C3%A9".to_owned()));
+    }
+
+    #[test]
+    fn path_segment_rejects_a_slash_and_keeps_the_rest() {
+        assert_eq!(path_segment("id", "my saves é"), Ok("my saves é"));
+        let result = path_segment("collection", "a/b");
+        let Err(Error::InvalidArgument(message)) = result else {
+            panic!("got {result:?}");
+        };
+        assert!(
+            message.starts_with("collection must not contain '/'"),
+            "{message}"
+        );
     }
 
     #[test]
