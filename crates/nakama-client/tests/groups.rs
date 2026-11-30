@@ -552,22 +552,24 @@ async fn empty_name_and_lang_tag_keys_mean_no_filter() {
     let s = device_session(&client).await;
     create(&client, &s, &unique("grp"), true, 10).await;
     // The struct form sends no key for an empty `name` or `lang_tag`. Here the
-    // keys are sent empty, as 4a's `Some("")` did.
-    let request = HttpRequest {
-        method: HttpMethod::Get,
-        url: format!("{}/v2/group?name=&lang_tag=&limit=1", server_url()),
-        headers: vec![("Authorization".to_owned(), format!("Bearer {}", s.token()))],
-        body: None,
-        timeout: Duration::from_secs(10),
-    };
+    // keys are sent empty, alone and together, as 4a's `Some("")` did.
+    for keys in ["name=", "lang_tag=", "name=&lang_tag="] {
+        let request = HttpRequest {
+            method: HttpMethod::Get,
+            url: format!("{}/v2/group?{keys}&limit=1", server_url()),
+            headers: vec![("Authorization".to_owned(), format!("Bearer {}", s.token()))],
+            body: None,
+            timeout: Duration::from_secs(10),
+        };
 
-    let response = ReqwestTransport::with_default_tls()
-        .unwrap()
-        .send(request)
-        .await
-        .unwrap();
+        let response = ReqwestTransport::with_default_tls()
+            .unwrap()
+            .send(request)
+            .await
+            .unwrap();
 
-    assert_eq!(response.status, 200);
-    let list: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
-    assert_eq!(list["groups"].as_array().map(Vec::len), Some(1));
+        assert_eq!(response.status, 200, "{keys}");
+        let list: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
+        assert_eq!(list["groups"].as_array().map(Vec::len), Some(1), "{keys}");
+    }
 }

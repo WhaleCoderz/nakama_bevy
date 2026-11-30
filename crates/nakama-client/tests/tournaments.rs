@@ -9,7 +9,8 @@ use common::{
 };
 use nakama_client::api::write_tournament_record_request::TournamentRecordWrite;
 use nakama_client::api::{
-    LeaderboardRecord, ListTournamentsRequest, Operator, Tournament, TournamentList,
+    LeaderboardRecord, ListTournamentRecordsRequest, ListTournamentsRequest, Operator, Tournament,
+    TournamentList,
 };
 use nakama_client::transport::{HttpMethod, HttpRequest, HttpTransport, ReqwestTransport};
 use nakama_client::{Client, Error, GrpcCode, Session};
@@ -160,8 +161,8 @@ async fn write_limits_are_enforced() {
     assert_eq!(listed.unwrap().records[0].score, 5);
 }
 
-fn request(id: &str) -> nakama_client::api::ListTournamentRecordsRequest {
-    nakama_client::api::ListTournamentRecordsRequest {
+fn request(id: &str) -> ListTournamentRecordsRequest {
+    ListTournamentRecordsRequest {
         tournament_id: id.to_owned(),
         ..Default::default()
     }

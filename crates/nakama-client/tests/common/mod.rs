@@ -361,7 +361,8 @@ pub async fn create_leaderboard(
 /// Creates a tournament through the `clientrpc.create_tournament` test RPC and
 /// returns its id. `settings` is the RPC payload; every key is optional. The
 /// defaults are `authoritative: true`, `join_required: true`, `max_num_score:
-/// 3` and `category: 1`; the window starts now and lasts an hour.
+/// 3` and `category: 1`; it starts now, has no end (`end_time` 0), and each window lasts
+/// `duration` 3600 seconds.
 pub async fn create_tournament(
     client: &Client,
     session: &Session,

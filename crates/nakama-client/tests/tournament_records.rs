@@ -208,7 +208,7 @@ async fn around_owner_lists_neighbours() {
     assert_eq!(
         scores(&default),
         [30, 20, 10],
-        "no limit: ten by default, and there are three"
+        "no limit: 100 by default, and there are three"
     );
     let none = around(&c, &b.top, &b.id, &nobody, Some(3)).await;
     assert_eq!(none, TournamentRecordList::default());

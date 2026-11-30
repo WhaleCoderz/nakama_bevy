@@ -367,7 +367,7 @@ async fn around_owner_rejects_bad_arguments() {
 async fn expiry_selects_the_reset_window() {
     let c = client();
     let s = device_session(&c).await;
-    let id = board(&c, &s, json!({"reset_schedule": "0 0 * * 1"})).await;
+    let id = board(&c, &s, json!({"reset_schedule": "0 0 1 1 *"})).await;
     let stored = write(&c, &s, &id, 7, Operator::Best).await;
     let expiry = stored.expiry_time.unwrap().seconds;
 

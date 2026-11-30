@@ -91,7 +91,9 @@ async fn settle(
     panic!("the listing never settled for {request:?}, last answer {last:?}");
 }
 
-/// Waits until `request` lists exactly `want`, in any order.
+/// Waits until `request` lists exactly `want`, in any order. An empty `want`
+/// passes on the first answer, so call it with `&[]` only after a `lists_*`
+/// call in the same test has seen the matches it must leave out.
 async fn lists_exactly(c: &Client, s: &Session, request: ListMatchesRequest, want: &[&String]) {
     let mut want: Vec<_> = want.iter().map(|id| id.as_str()).collect();
     want.sort_unstable();
@@ -242,8 +244,7 @@ async fn list_matches_tells_the_kinds_apart() {
         ..NO_FILTER
     };
 
-    let both = lists_all(&c, &s, threes(None), &[&authoritative, &relayed]).await;
-    assert!(both.contains(&authoritative) && both.contains(&relayed));
+    lists_all(&c, &s, threes(None), &[&authoritative, &relayed]).await;
     let auth_only = lists_all(&c, &s, threes(Some(true)), &[&authoritative]).await;
     assert!(!auth_only.contains(&relayed));
     let relayed_only = lists_all(&c, &s, threes(Some(false)), &[&relayed]).await;
@@ -409,8 +410,7 @@ async fn size_filters_apply_to_relayed_matches() {
         ..NO_FILTER
     };
 
-    let two = lists_all(&c, &s, bounds(Some(2), Some(2)), &[&relayed]).await;
-    assert!(two.contains(&relayed));
+    lists_all(&c, &s, bounds(Some(2), Some(2)), &[&relayed]).await;
     let at_most_one = c.list_matches(&s, bounds(None, Some(1))).await.unwrap();
     assert!(at_most_one.matches.iter().all(|m| m.match_id != relayed));
     let at_least_three = c.list_matches(&s, bounds(Some(3), None)).await.unwrap();
