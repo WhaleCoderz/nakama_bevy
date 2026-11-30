@@ -14,7 +14,7 @@ use std::future::Future;
 /// RPC function with no user session. It travels only in the `Authorization`
 /// header (HTTP Basic), never in the URL, and its `Debug` output is
 /// redacted. `HttpKey` has no `Display`.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct HttpKey(String);
 
 impl HttpKey {
@@ -310,6 +310,9 @@ mod tests {
             .unwrap();
 
         assert_eq!(format!("{key:?}"), "HttpKey(<redacted>)");
-        assert!(!format!("{:?}", fake.requests()[0]).contains("s3cret"));
+        let sent = format!("{:?}", fake.requests()[0]);
+        assert!(!sent.contains("s3cret"), "{sent}");
+        assert!(!sent.contains("czNjcmV0Og=="), "{sent}");
+        assert!(sent.contains("<redacted>"), "{sent}");
     }
 }

@@ -201,6 +201,11 @@ fn build_url(config: &ClientConfig, path: &str, query: &[(&str, String)]) -> Res
     Ok(url.into())
 }
 
+/// HTTP Basic credentials with `user` and an empty password.
+fn basic(user: &str) -> String {
+    format!("Basic {}", STANDARD.encode(format!("{user}:")))
+}
+
 /// The `Authorization` header value `route` needs, if any.
 fn auth_header(
     config: &ClientConfig,
@@ -209,15 +214,9 @@ fn auth_header(
 ) -> Result<Option<String>, Error> {
     match route.auth {
         RouteAuth::None => Ok(None),
-        RouteAuth::Basic => {
-            let credentials = STANDARD.encode(format!("{}:", config.server_key));
-            Ok(Some(format!("Basic {credentials}")))
-        }
+        RouteAuth::Basic => Ok(Some(basic(&config.server_key))),
         RouteAuth::HttpKey => match bearer {
-            Some(key) => Ok(Some(format!(
-                "Basic {}",
-                STANDARD.encode(format!("{key}:"))
-            ))),
+            Some(key) => Ok(Some(basic(key))),
             None => Err(Error::Internal(format!("{} needs an HTTP key", route.name))),
         },
         RouteAuth::Bearer => match bearer {
@@ -334,6 +333,19 @@ mod tests {
         let result: Result<api::Account, Error> =
             call(&client.inner, &routes::GET_ACCOUNT, &[], NO_BODY, Some("t")).await;
         assert!(matches!(result, Err(Error::Decode(_))), "got {result:?}");
+    }
+
+    #[tokio::test]
+    async fn http_key_route_without_key_is_internal_error() {
+        let fake = FakeHttpTransport::new(|_| json_response(200, serde_json::json!({})));
+        let client = client(&fake);
+        let route = Route {
+            auth: RouteAuth::HttpKey,
+            ..routes::GET_ACCOUNT
+        };
+        let result = call_unit(&client.inner, &route, &[], NO_BODY, None).await;
+        assert!(matches!(result, Err(Error::Internal(_))), "got {result:?}");
+        assert!(fake.requests().is_empty());
     }
 
     #[tokio::test]
