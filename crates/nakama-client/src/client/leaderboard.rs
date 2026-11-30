@@ -44,8 +44,9 @@ impl Client {
     /// - An `authoritative` leaderboard gets 403 `PermissionDenied`
     ///   `Leaderboard only allows authoritative score submissions.`.
     /// - A `metadata` that is not JSON gets 400 `InvalidArgument` `Metadata
-    ///   value must be JSON, if provided.`; the server returns it
-    ///   re-serialised (`{"k":1}` comes back as `{"k": 1}`).
+    ///   value must be JSON, if provided.`. Valid metadata comes back
+    ///   re-serialised, in the write reply and in a list: `{"k":1}` is
+    ///   returned as the text `{"k": 1}` (a space after the colon).
     /// - A negative score gets 500 `Internal` `Error writing score to
     ///   leaderboard.`; 0 is accepted.
     ///
@@ -81,7 +82,8 @@ impl Client {
     ///   negatives get 400 `InvalidArgument` `Invalid limit - limit must be
     ///   between 1 and 1000.`.
     /// - `owner_ids` fills `owner_records` with those owners' records (an
-    ///   owner with no record is left out). With a `limit`, `records` is the
+    ///   owner with no record, such as a fresh user, is left out; the reply is
+    ///   still 200). With a `limit`, `records` is the
     ///   normal page and still includes the owners; with `limit: None`,
     ///   `records` is empty.
     /// - A malformed id in `owner_ids` gets 400 `InvalidArgument` `One or more

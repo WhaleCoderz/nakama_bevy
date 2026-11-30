@@ -456,3 +456,41 @@ async fn a_slash_in_the_id_never_reaches_the_server() {
     let body: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
     assert_eq!(body, json!({"code": 5, "message": "Not Found"}));
 }
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn an_owner_without_a_record_is_left_out() {
+    let c = client();
+    let b = three(&c).await;
+    let nobody = device_session(&c).await;
+    let mut page = request(&b.id, Some(100));
+    page.owner_ids = vec![nobody.user_id()];
+
+    let alone = list(&c, &b.top, page.clone()).await;
+    assert!(alone.owner_records.is_empty());
+    assert_eq!(scores(&alone), [30, 20, 10]);
+    page.owner_ids.push(b.mid.user_id());
+    let mixed = list(&c, &b.top, page).await;
+    assert_eq!(owners(&mixed.owner_records), [b.mid.user_id()]);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn metadata_comes_back_reserialised() {
+    let c = client();
+    let s = device_session(&c).await;
+    let id = board(&c, &s, json!({})).await;
+    let with_metadata = LeaderboardRecordWrite {
+        metadata: r#"{"k":1}"#.to_owned(),
+        ..record(1, Operator::Best)
+    };
+
+    let stored = c
+        .write_leaderboard_record(&s, &id, with_metadata)
+        .await
+        .unwrap();
+
+    assert_eq!(stored.metadata, r#"{"k": 1}"#);
+    let listed = list(&c, &s, request(&id, Some(10))).await;
+    assert_eq!(listed.records[0].metadata, r#"{"k": 1}"#);
+}
