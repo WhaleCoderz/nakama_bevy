@@ -30,9 +30,9 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | DeleteStorageObjects | REST | deleteStorageObjects | `Client::delete_storage_objects` | `tests/storage.rs::delete_respects_version` | done |
 | DeleteTournamentRecord | REST | — | `Client::delete_tournament_record` | `tests/tournament_records.rs::delete_removes_own_record_and_the_join` | done |
 | DemoteGroupUsers | REST | demoteGroupUsers | `Client::demote_group_users` | `tests/group_members.rs::promote_and_demote_move_one_step` | done |
-| Event | REST | — |  |  | todo |
+| Event | REST | — | `Client::event` | `tests/event_and_matches.rs::event_is_accepted` | done |
 | GetAccount | REST | getAccount | `Client::get_account` | `tests/account.rs::get_account_has_device` | done |
-| GetMatchmakerStats | REST | — |  |  | todo |
+| GetMatchmakerStats | REST | — | `Client::get_matchmaker_stats` | `tests/event_and_matches.rs::matchmaker_stats_answer` | done |
 | GetSubscription | REST | — |  |  | todo |
 | GetUsers | REST | getUsers | `Client::get_users` | `tests/account.rs::get_users_by_id_and_username` | done |
 | Healthcheck | REST | — | `Client::healthcheck` | `tests/auth.rs::healthcheck_ok` | done |
@@ -59,7 +59,7 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | ListGroups | REST | listGroups | `Client::list_groups` | `tests/groups.rs::list_groups_lang_open_and_members_combine` | done |
 | ListLeaderboardRecords | REST | listLeaderboardRecords | `Client::list_leaderboard_records` | `tests/leaderboards.rs::owner_records_and_paging` | done |
 | ListLeaderboardRecordsAroundOwner | REST | listLeaderboardRecordsAroundOwner | `Client::list_leaderboard_records_around_owner` | `tests/leaderboards.rs::around_owner_lists_neighbours` | done |
-| ListMatches | REST | listMatches |  |  | todo |
+| ListMatches | REST | listMatches | `Client::list_matches` | `tests/event_and_matches.rs::list_matches_tells_the_kinds_apart` | done |
 | ListNotifications | REST | listNotifications | `Client::list_notifications` | `tests/notifications.rs::friend_request_leaves_a_stored_notification` | done |
 | ListParties | REST | — | `Client::list_parties` | `tests/realtime_party.rs::list_parties_finds_open_by_label_and_never_hidden`, `tests/realtime_party.rs::list_parties_limit_out_of_range_is_invalid`, `tests/realtime_party.rs::list_parties_cursor_pages_only_with_its_own_filters` | done |
 | ListStorageObjects | REST | listStorageObjects, listUsersStorageObjects | `Client::list_storage_objects` | `tests/storage.rs::list_pages_every_object_once` | done |
