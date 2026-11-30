@@ -1,6 +1,6 @@
 # Follow-ups
 
-Open items from the reviews of the phases so far, from phase 1 to phase 4a (friends, groups and notifications). They live here until they are filed as GitHub issues. Remove an item when it ships or moves to an issue.
+Open items from the reviews of the phases so far, from phase 1 to phase 4 (friends, groups, notifications, storage, leaderboards, tournaments and RPC). They live here until they are filed as GitHub issues. Remove an item when it ships or moves to an issue.
 
 ## Phase 4a leftovers (friends, groups, notifications)
 
@@ -10,6 +10,21 @@ Open items from the reviews of the phases so far, from phase 1 to phase 4a (frie
 - `create_group` and `update_group` with a `lang_tag` longer than 18 characters get a 500 from the server. `lang_tag` is `VARCHAR(18)` (v3.42.0 `migrate/sql/20180103142001_initial_schema.sql:186`), and the server checks no length before the INSERT. The limit is not pinned or documented.
 - The codegen wrapper mapping (`xtask/src/codegen.rs`) has a comment about the 64-bit wrappers' JSON form only. `BytesValue` and string-encoded numbers also differ from proto3 JSON, and no guard would catch a proto bump that starts using one in a JSON body. Consider an xtask check or a golden-bytes protobuf test, since today only the live itest would catch a wire change.
 - No live test sends a wrapper `Some(false)` over the JSON socket. The live JSON-protocol tests do not exercise a presence case, so today only the unit tests cover it.
+
+## Phase 4 data half leftovers (storage, leaderboards, tournaments, RPC)
+
+- The socket's `rpc` takes `http_key: &str`, and the derived `Debug` of `api::Rpc` prints it. Consider `HttpKey` there too.
+- Rename the request layer's `bearer` parameter (in `client/request.rs` and its callers) to `credential`, since it now also carries the HTTP key.
+- An out-of-range enum value in a request body (for example `operator: 9`) surfaces as `Error::Internal("failed to encode request body: ...")` and sends nothing. `Error::InvalidArgument` would fit better.
+- A storage read with an empty `user_id` addresses objects the server runtime owns. The rustdoc states this, but no live test pins it, because creating a server-owned object needs the console API or a runtime RPC.
+- Three facts are cited from the 3.42 source and not pinned live. The default `limit` of 100 for `list_tournaments` and `list_tournament_records_around_owner` needs more than 100 items. `expiry` selecting a past reset window on leaderboards and tournaments with a reset schedule needs a reset period to elapse. The matchmaker stats `{}` answer for a server with no matchmaking history cannot be guaranteed on the shared test server.
+- `path_segment` (which rejects `/`, `.` and `..` in a path id) is used by storage, leaderboards and tournaments only. The phase 4a group, user and friend ids, and the RPC id, still go through `expand_path` alone. Decide whether to apply it there.
+- Draft the upstream issue for the maintainer to file: Nakama 3.42 answers a negative leaderboard `score` or `subscore` with 500 `Internal` instead of 400, because a DB `CHECK` violation causes it (v3.42.0 `server/core_leaderboard.go:531-533`). `Decrement` with a negative score raises the stored score. The client rustdoc already pins it.
+- Draft the upstream issue for the maintainer to file: Nakama 3.42 answers a malformed `ListLeaderboardRecordsAroundOwner` cursor with 500 `Internal`, while the list route answers 400 `Cursor is invalid or expired.` (v3.42.0 `server/core_leaderboard.go:904-905`, `server/api_leaderboard.go:279`). The client rustdoc already pins it.
+- Draft the upstream issue for the maintainer to file: on an ascending tournament with `join_required`, a `Best` write never stores a positive score. The join inserts score 0 and `Best` is `LEAST` (v3.42.0 `server/core_tournament.go:136-141`, `:486`). The client rustdoc already pins it.
+- Draft the upstream issue for the maintainer to file: Nakama 3.42 `DeleteTournamentRecord` maps errors through the leaderboard sentinels, so an unknown or authoritative tournament gets 500 `Error deleting score from tournament.` (v3.42.0 `server/api_tournament.go:69-72` against `server/core_tournament.go:640-646`). The client rustdoc already pins it.
+- Draft the upstream issue for the maintainer to file: past `max_num_score`, a `join_required` tournament write gets 200 with the unchanged record, while the no-join path gets 400 (v3.42.0 `server/core_tournament.go:527-529`). The client rustdoc already pins it.
+- Draft the upstream issue for the maintainer to file: Nakama 3.42 answers a malformed `ListTournaments` cursor with 500 `Unknown` (v3.42.0 `server/api_tournament.go:250-258`). The client rustdoc already pins it.
 
 ## Phase 4b (purchases)
 
