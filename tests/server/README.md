@@ -4,6 +4,9 @@ A Nakama 3.42.0 server (plus Postgres) with a small Go runtime module used by
 the integration tests. The module is adapted from
 [nakama-cpp](https://github.com/heroiclabs/nakama-cpp) (Apache-2.0); it
 registers `test_match` and the `clientrpc.*` RPCs found in `main.go`.
+`clientrpc.create_leaderboard` takes `{"id", "authoritative", "sort_order",
+"operator", "reset_schedule"}` (only `id` is required) and returns
+`{"leaderboard_id"}`.
 
 The server listens on `127.0.0.1:7350` with server key `defaultkey`.
 Requires Docker with Compose v2.

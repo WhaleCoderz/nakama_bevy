@@ -52,6 +52,11 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		return fmt.Errorf("register rpc create_tournament: %w", err)
 	}
 
+	// clientrpc.create_leaderboard — Create a leaderboard from params
+	if err := initializer.RegisterRpc("clientrpc.create_leaderboard", rpcCreateLeaderboard); err != nil {
+		return fmt.Errorf("register rpc create_leaderboard: %w", err)
+	}
+
 	// clientrpc.delete_tournament — Delete a tournament by ID
 	if err := initializer.RegisterRpc("clientrpc.delete_tournament", rpcDeleteTournament); err != nil {
 		return fmt.Errorf("register rpc delete_tournament: %w", err)
@@ -204,6 +209,50 @@ func rpcCreateTournament(ctx context.Context, logger runtime.Logger, db *sql.DB,
 	}
 
 	resp, _ := json.Marshal(map[string]string{"tournament_id": id})
+	return string(resp), nil
+}
+
+// rpcCreateLeaderboard creates a leaderboard from the provided parameters.
+// "id" is required; "authoritative" defaults to false.
+func rpcCreateLeaderboard(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, payload string) (string, error) {
+	var input map[string]interface{}
+	if err := json.Unmarshal([]byte(payload), &input); err != nil {
+		return "", runtime.NewError("invalid payload", 3)
+	}
+
+	getString := func(key, fallback string) string {
+		if v, ok := input[key]; ok {
+			if s, ok := v.(string); ok {
+				return s
+			}
+		}
+		return fallback
+	}
+	getBool := func(key string, fallback bool) bool {
+		if v, ok := input[key]; ok {
+			if b, ok := v.(bool); ok {
+				return b
+			}
+		}
+		return fallback
+	}
+
+	id := getString("id", "")
+	if id == "" {
+		return "", runtime.NewError("missing id", 3)
+	}
+	authoritative := getBool("authoritative", false)
+	sortOrder := getString("sort_order", "desc")
+	operator := getString("operator", "best")
+	resetSchedule := getString("reset_schedule", "")
+	metadata := map[string]interface{}{}
+
+	enableRanks := true
+	if err := nk.LeaderboardCreate(ctx, id, authoritative, sortOrder, operator, resetSchedule, metadata, enableRanks); err != nil {
+		return "", runtime.NewError("failed to create leaderboard: "+err.Error(), 13)
+	}
+
+	resp, _ := json.Marshal(map[string]string{"leaderboard_id": id})
 	return string(resp), nil
 }
 

@@ -31,7 +31,6 @@ impl Query {
     }
 
     /// Adds one `key` per element of `values`.
-    #[cfg_attr(not(test), expect(dead_code, reason = "later queries use it"))]
     pub(crate) fn repeated(mut self, key: &'static str, values: &[String]) -> Self {
         self.pairs
             .extend(values.iter().map(|value| (key, value.clone())));
@@ -57,6 +56,7 @@ mod tests {
             .text("name", "")
             .text("cursor", "c")
             .repeated("owner_ids", &["a".into(), "b".into()])
+            .repeated("none", &[])
             .into_pairs();
 
         assert_eq!(

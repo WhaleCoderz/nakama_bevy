@@ -7,6 +7,7 @@ mod chat;
 mod friend;
 mod group;
 mod group_members;
+mod leaderboard;
 mod link;
 mod notification;
 mod party;

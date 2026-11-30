@@ -340,3 +340,20 @@ pub async fn expect(
     let state = found.map(|member| member.state().expect("a known group state"));
     assert_eq!(state, want);
 }
+
+/// Creates a leaderboard through the test server's `clientrpc.create_leaderboard`
+/// and returns its id. `settings` is the RPC payload: `id` is required;
+/// `authoritative`, `sort_order`, `operator` and `reset_schedule` are optional.
+pub async fn create_leaderboard(
+    client: &Client,
+    session: &Session,
+    settings: serde_json::Value,
+) -> String {
+    let payload = settings.to_string();
+    let reply = client
+        .rpc(session, "clientrpc.create_leaderboard", Some(&payload))
+        .await
+        .expect("create_leaderboard rpc failed");
+    let reply: serde_json::Value = serde_json::from_str(&reply.payload).unwrap();
+    reply["leaderboard_id"].as_str().unwrap().to_owned()
+}
