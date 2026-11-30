@@ -357,3 +357,35 @@ pub async fn create_leaderboard(
     let reply: serde_json::Value = serde_json::from_str(&reply.payload).unwrap();
     reply["leaderboard_id"].as_str().unwrap().to_owned()
 }
+
+/// Creates a tournament through the `clientrpc.create_tournament` test RPC and
+/// returns its id. `settings` is the RPC payload; every key is optional. The
+/// defaults are `authoritative: true`, `join_required: true`, `max_num_score:
+/// 3` and `category: 1`; the window starts now and lasts an hour.
+pub async fn create_tournament(
+    client: &Client,
+    session: &Session,
+    settings: serde_json::Value,
+) -> String {
+    let payload = settings.to_string();
+    let reply = client
+        .rpc(session, "clientrpc.create_tournament", Some(&payload))
+        .await
+        .expect("create_tournament rpc failed");
+    let reply: serde_json::Value = serde_json::from_str(&reply.payload).unwrap();
+    reply["tournament_id"].as_str().unwrap().to_owned()
+}
+
+/// Creates a tournament that accepts client writes (`authoritative` is forced
+/// to `false`) and joins it as `session`.
+pub async fn joined_tournament(
+    client: &Client,
+    session: &Session,
+    settings: serde_json::Value,
+) -> String {
+    let mut settings = settings;
+    settings["authoritative"] = false.into();
+    let id = create_tournament(client, session, settings).await;
+    client.join_tournament(session, &id).await.unwrap();
+    id
+}

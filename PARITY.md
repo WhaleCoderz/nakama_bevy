@@ -28,7 +28,7 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | DeleteLeaderboardRecord | REST | deleteLeaderboardRecord | `Client::delete_leaderboard_record` | `tests/leaderboards.rs::delete_removes_own_record` | done |
 | DeleteNotifications | REST | deleteNotifications | `Client::delete_notifications` | `tests/notifications.rs::delete_removes_it` | done |
 | DeleteStorageObjects | REST | deleteStorageObjects | `Client::delete_storage_objects` | `tests/storage.rs::delete_respects_version` | done |
-| DeleteTournamentRecord | REST | — |  |  | todo |
+| DeleteTournamentRecord | REST | — | `Client::delete_tournament_record` | `tests/tournament_records.rs::delete_removes_own_record_and_the_join` | done |
 | DemoteGroupUsers | REST | demoteGroupUsers | `Client::demote_group_users` | `tests/group_members.rs::promote_and_demote_move_one_step` | done |
 | Event | REST | — |  |  | todo |
 | GetAccount | REST | getAccount | `Client::get_account` | `tests/account.rs::get_account_has_device` | done |
@@ -39,7 +39,7 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | ImportFacebookFriends | REST | importFacebookFriends | `Client::import_facebook_friends` | `tests/friends.rs::imports_reject_fake_tokens` | done |
 | ImportSteamFriends | REST | — | `Client::import_steam_friends` | `tests/friends.rs::imports_reject_fake_tokens` | done |
 | JoinGroup | REST | joinGroup | `Client::join_group` | `tests/groups.rs::open_group_join_and_leave` | done |
-| JoinTournament | REST | joinTournament |  |  | todo |
+| JoinTournament | REST | joinTournament | `Client::join_tournament` | `tests/tournaments.rs::join_is_required_before_a_write` | done |
 | KickGroupUsers | REST | kickGroupUsers | `Client::kick_group_users` | `tests/group_members.rs::kick_and_ban` | done |
 | LeaveGroup | REST | leaveGroup | `Client::leave_group` | `tests/groups.rs::open_group_join_and_leave` | done |
 | Link | REST | — | `Client::link` | `tests/link.rs::link_rejects_unconfigured_provider` | done |
@@ -64,9 +64,9 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | ListParties | REST | — | `Client::list_parties` | `tests/realtime_party.rs::list_parties_finds_open_by_label_and_never_hidden`, `tests/realtime_party.rs::list_parties_limit_out_of_range_is_invalid`, `tests/realtime_party.rs::list_parties_cursor_pages_only_with_its_own_filters` | done |
 | ListStorageObjects | REST | listStorageObjects, listUsersStorageObjects | `Client::list_storage_objects` | `tests/storage.rs::list_pages_every_object_once` | done |
 | ListSubscriptions | REST | — |  |  | todo |
-| ListTournamentRecords | REST | listTournamentRecords |  |  | todo |
-| ListTournamentRecordsAroundOwner | REST | listTournamentRecordsAroundOwner |  |  | todo |
-| ListTournaments | REST | listTournaments |  |  | todo |
+| ListTournamentRecords | REST | listTournamentRecords | `Client::list_tournament_records` | `tests/tournament_records.rs::owner_records_and_paging` | done |
+| ListTournamentRecordsAroundOwner | REST | listTournamentRecordsAroundOwner | `Client::list_tournament_records_around_owner` | `tests/tournament_records.rs::around_owner_lists_neighbours` | done |
+| ListTournaments | REST | listTournaments | `Client::list_tournaments` | `tests/tournaments.rs::list_filters_by_category_and_time` | done |
 | ListUserGroups | REST | listUserGroups | `Client::list_user_groups` | `tests/groups.rs::user_group_list_filters_and_limits` | done |
 | PromoteGroupUsers | REST | promoteGroupUsers | `Client::promote_group_users` | `tests/group_members.rs::promote_and_demote_move_one_step` | done |
 | ReadStorageObjects | REST | readStorageObjects | `Client::read_storage_objects` | `tests/storage.rs::write_then_read_round_trips` | done |
@@ -96,7 +96,7 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | ValidateSubscriptionGoogle | REST | — |  |  | todo |
 | WriteLeaderboardRecord | REST | writeLeaderboardRecord | `Client::write_leaderboard_record` | `tests/leaderboards.rs::operators_change_the_second_write` | done |
 | WriteStorageObjects | REST | writeStorageObjects | `Client::write_storage_objects` | `tests/storage.rs::write_then_read_round_trips` | done |
-| WriteTournamentRecord | REST | writeTournamentRecord |  |  | todo |
+| WriteTournamentRecord | REST | writeTournamentRecord | `Client::write_tournament_record` | `tests/tournament_records.rs::operators_change_the_second_write` | done |
 | channel | Realtime | joinChat | `Socket::join_chat` | `tests/realtime_chat.rs::room_members_see_presence_and_messages` | done |
 | channel_join | Realtime | joinChat | `Socket::join_chat`, `ChannelType` | `tests/realtime_chat.rs::room_members_see_presence_and_messages`, `tests/realtime_chat.rs::direct_message_join_notifies_the_other_user`, `tests/realtime_chat.rs::group_chat_join` | done |
 | channel_leave | Realtime | leaveChat | `Socket::leave_chat` | `tests/realtime_chat.rs::leave_raises_presence_leave` | done |

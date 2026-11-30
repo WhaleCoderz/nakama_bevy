@@ -16,6 +16,7 @@ mod refresh;
 mod request;
 mod rpc;
 mod storage;
+mod tournament;
 
 pub use auth::AuthOptions;
 pub use auth_social::{FacebookImport, GameCenterCredentials};
