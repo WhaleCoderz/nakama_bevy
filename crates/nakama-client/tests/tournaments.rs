@@ -21,6 +21,8 @@ const MUST_JOIN: &str = "Must join tournament before attempting to write value."
 const NOT_ACTIVE_WRITE: &str = "Tournament is not active and cannot accept new scores.";
 const NOT_ACTIVE_JOIN: &str = "Tournament is not active and cannot accept new joins.";
 const ENDED_WRITE: &str = "Tournament not found or has ended.";
+const FULL_WRITE: &str = "Tournament has reached max size.";
+const TIME_ORDER: &str = "Tournament end time must be greater than start time.";
 const ENDED_LIST: &str = "Tournament has ended.";
 const MAX_SIZE: &str = "Tournament cannot be joined as it has reached its max size.";
 const MAX_ATTEMPTS: &str = "Reached allowed max number of score attempts.";
@@ -406,4 +408,50 @@ async fn bad_path_ids_never_reach_the_server() {
     assert_eq!(response.status, 404);
     let body: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
     assert_eq!(body, json!({"code": 5, "message": "Not Found"}));
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn a_full_tournament_refuses_a_first_write_without_join_required() {
+    let c = client();
+    let a = device_session(&c).await;
+    let b = device_session(&c).await;
+    let settings = json!({"authoritative": false, "join_required": false, "max_size": 1});
+    let id = create_tournament(&c, &a, settings).await;
+
+    write(&c, &a, &id, 5).await;
+
+    let second = c.write_tournament_record(&b, &id, score(5, Operator::Best));
+    assert_api_error_message(second.await, 400, GrpcCode::FailedPrecondition, FULL_WRITE);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn without_max_size_the_size_stays_zero() {
+    let c = client();
+    let s = device_session(&c).await;
+    let id = joined_tournament(&c, &s, json!({"category": 11, "max_size": 0})).await;
+    write(&c, &s, &id, 5).await;
+
+    let tournament = find(&c, &s, &id, 11).await;
+
+    assert_eq!(tournament.size, 0);
+    assert_eq!(tournament.max_size, 2_147_483_647);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn an_end_time_before_the_start_time_is_rejected() {
+    let c = client();
+    let s = device_session(&c).await;
+    let start = u32::try_from(now() + DAY).unwrap();
+    let backwards = ListTournamentsRequest {
+        start_time: Some(start),
+        end_time: Some(start - 1),
+        ..Default::default()
+    };
+
+    let result = c.list_tournaments(&s, backwards);
+
+    assert_api_error_message(result.await, 400, GrpcCode::InvalidArgument, TIME_ORDER);
 }

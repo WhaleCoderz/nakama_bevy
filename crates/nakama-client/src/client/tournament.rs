@@ -26,8 +26,8 @@ impl Client {
     /// - A tournament with `join_required` refuses a write before the join:
     ///   [`Client::write_tournament_record`] gets 400 `FailedPrecondition`
     ///   `Must join tournament before attempting to write value.`. A second
-    ///   join succeeds, adds nothing to the tournament's `size` and keeps the
-    ///   user's record. A tournament without `join_required` takes a write
+    ///   join succeeds, adds nothing to the tournament's `size` (on a
+    ///   tournament with a `max_size`) and keeps the user's record. A tournament without `join_required` takes a write
     ///   with no join, and a later join succeeds.
     /// - A tournament that has not started yet can be joined.
     /// - An unknown tournament gets 404 `NotFound` `Tournament not found.`.
@@ -72,6 +72,8 @@ impl Client {
     ///   category end must be >=0 and <128.`, and one below `category_start`
     ///   gets 400 `InvalidArgument` `Tournament category end must be greater
     ///   than category start.`.
+    /// - An `end_time` below `start_time` gets 400 `InvalidArgument`
+    ///   `Tournament end time must be greater than start time.`.
     /// - `start_time` (Unix seconds): a value a day ahead leaves out a
     ///   tournament that started just now and keeps one starting in 30 days.
     /// - `end_time` (Unix seconds): a value 90 days ahead lists a tournament
@@ -80,10 +82,18 @@ impl Client {
     ///   leaves out the others.
     /// - The server accepts a `limit` of 1 to 100; `Some(0)`, negatives,
     ///   `Some(101)` and `Some(1000)` get 400 `InvalidArgument` `Limit must be
-    ///   between 1 and 100.`. `limit: None` is not capped at one: all three of
-    ///   a test's tournaments came back in one page.
+    ///   between 1 and 100.`. `limit: None` means 100 (from the 3.42 source,
+    ///   `server/api_tournament.go`); a test's three tournaments came back in
+    ///   one page.
+    /// - The general filter rules are from the 3.42 source
+    ///   (`server/leaderboard_cache.go`): a tournament is listed when it
+    ///   starts at or after `start_time`; `end_time` 0 means no end time;
+    ///   without an `end_time`, ended tournaments are left out, and with one
+    ///   the tournaments that end by it are listed, ended ones included.
     /// - A malformed `cursor` gets 500 `Unknown` `leaderboard cursor
     ///   invalid`, not a 400.
+    /// - A tournament created with no `max_size` has `size` 0, however many
+    ///   users joined or wrote, and `max_size` reads 2147483647.
     ///
     /// nakama-cpp: `listTournaments`.
     pub fn list_tournaments(
@@ -131,18 +141,28 @@ impl Client {
     ///   `metadata`. An empty `metadata` keeps the stored one.
     /// - A score above 2^53 (`9_007_199_254_740_993`) reads back exactly. With
     ///   `Best`, a higher `subscore` wins (7, then 9) and a lower one is
-    ///   ignored (3 after 9). A negative `subscore` on the first write is
-    ///   stored as 0.
+    ///   ignored (3 after 9).
     /// - A `metadata` that is not a JSON object gets 400 `InvalidArgument`
     ///   `Metadata value must be JSON, if provided.`: `not json`, `[1]`, `1`,
     ///   `"x"` and `null` all get it. Leading whitespace before the object is
     ///   accepted. Valid metadata comes back re-serialised: `{"a":1}` is
     ///   returned as the text `{"a": 1}`, in the write reply and in a list.
-    /// - Negative scores, unlike a leaderboard, are not all refused. On a
-    ///   first write, -5 with `Best` stores 0, -5 with `Decrement` stores 5,
-    ///   and -5 with `Set` or `Increment` gets 500 `Internal` `Error writing
-    ///   score to tournament.`. On a stored 15, -5 with `Best` keeps 15 and
-    ///   -5 with `Increment` stores 10. A later `Set` of -50 gets the 500.
+    /// - A join stores a record with score 0, and on a tournament with
+    ///   `join_required` a write updates that record. So a first write there
+    ///   is not the score sent: -5 with `Best` stores 0, -5 with `Decrement`
+    ///   stores 5, -5 with `Set` or `Increment` gets 500 `Internal` `Error
+    ///   writing score to tournament.`, and a negative `subscore` is stored as
+    ///   0. On a stored 15, -5 with `Best` keeps 15 and -5 with `Increment`
+    ///   stores 10. A later `Set` of -50 gets the 500.
+    /// - Without `join_required` the first write inserts the score sent: -5
+    ///   with `Best` gets the 500, -5 with `Decrement` stores 0, and a
+    ///   `subscore` of -1 gets the 500.
+    /// - On an ascending tournament (`sort_order` asc) with `join_required`,
+    ///   `Best` never stores a positive score, because the joined 0 is the
+    ///   lowest: 10 then 5 both store 0 (`num_score` 1, then 2).
+    /// - Without `join_required`, a user's first write takes a seat. On a
+    ///   tournament that already holds `max_size` users it gets 400
+    ///   `FailedPrecondition` `Tournament has reached max size.`.
     /// - A tournament with `join_required` needs [`Client::join_tournament`]
     ///   first (see there).
     /// - A tournament that has not started gets 400 `FailedPrecondition`
@@ -186,13 +206,17 @@ impl Client {
     /// Pinned against Nakama 3.42, on a tournament of three records:
     /// - The server accepts a `limit` of 1 to 100; `Some(0)`, negatives,
     ///   `Some(101)`, `Some(1000)` and `Some(1001)` get 400 `InvalidArgument`
-    ///   `Invalid limit - limit must be between 1 and 100.`. Unlike a
-    ///   leaderboard, `limit: None` lists every record, not one. `rank_count`
-    ///   was 3.
+    ///   `Invalid limit - limit must be between 1 and 100.`. `rank_count` was
+    ///   3.
+    /// - `limit: None` means 10, not one as on a leaderboard: on a tournament
+    ///   of 12 records it returns the best 10 and a `next_cursor`, while
+    ///   `Some(100)` returns all 12. With `owner_ids` and a `cursor` both
+    ///   sent and no `limit`, `records` comes back empty (the owners still
+    ///   fill `owner_records`); with `owner_ids` and no `cursor` it holds the
+    ///   10.
     /// - `owner_ids` fills `owner_records` with those owners' records (an
-    ///   owner with no record is left out; the reply is still 200). `records`
-    ///   is the normal page and still includes the owners, with or without a
-    ///   `limit`.
+    ///   owner with no record is left out; the reply is still 200). With a
+    ///   `limit`, `records` is the normal page and still includes the owners.
     /// - A malformed id in `owner_ids` gets 400 `InvalidArgument` `One or more
     ///   owner IDs are invalid.`, and a malformed `cursor` gets 400
     ///   `InvalidArgument` `Cursor is invalid or expired.`.
@@ -232,9 +256,10 @@ impl Client {
     ///
     /// Pinned against Nakama 3.42, on a tournament of three records:
     /// - `limit: Some(3)` around the middle owner returns all three in rank
-    ///   order with no cursors; `Some(1)` returns the owner alone. Unlike a
-    ///   leaderboard, `None` returns all three records. The server accepts 1
-    ///   to 100; `Some(0)` and `Some(101)` get 400 `InvalidArgument` `Invalid
+    ///   order with no cursors; `Some(1)` returns the owner alone. `None`
+    ///   means 100 (from the 3.42 source, `server/api_tournament.go`; a
+    ///   tournament of three records returned all three). The server accepts
+    ///   1 to 100; `Some(0)` and `Some(101)` get 400 `InvalidArgument` `Invalid
     ///   limit - limit must be between 1 and 100.`.
     /// - With `Some(2)` the middle owner gets itself and the record below it,
     ///   and a `prev_cursor`; passing that as `cursor` returns the record
@@ -284,8 +309,8 @@ impl Client {
     ///
     /// Pinned against Nakama 3.42:
     /// - After a delete, [`Client::list_tournament_records`] leaves the record
-    ///   out, and the tournament's `size` drops by one: the delete removes the
-    ///   user's join too. A tournament with `join_required` then refuses the
+    ///   out, and (on a tournament with a `max_size`) the tournament's `size`
+    ///   drops by one: the delete removes the user's join too. A tournament with `join_required` then refuses the
     ///   user's next write with 400 `FailedPrecondition` `Must join tournament
     ///   before attempting to write value.` until the user joins again, and
     ///   the write after that starts from `num_score` 1.

@@ -120,7 +120,7 @@ async fn owner_records_and_paging() {
     assert_eq!(
         scores(&no_limit),
         [30, 20, 10],
-        "no limit lists every record"
+        "no limit: ten by default, and there are three"
     );
     assert_eq!(scores_of(&no_limit.owner_records), [20, 10]);
     assert_paging(&c, &b).await;
@@ -208,7 +208,7 @@ async fn around_owner_lists_neighbours() {
     assert_eq!(
         scores(&default),
         [30, 20, 10],
-        "no limit lists every record"
+        "no limit: ten by default, and there are three"
     );
     let none = around(&c, &b.top, &b.id, &nobody, Some(3)).await;
     assert_eq!(none, TournamentRecordList::default());
@@ -497,4 +497,80 @@ async fn big_scores_and_subscores() {
         assert_eq!(stored.unwrap().subscore, expected, "subscore {subscore}");
     }
     assert_eq!(scores(&list(&c, &s, request(&id, Some(10))).await), [big]);
+}
+
+/// A tournament with `count` users, user `i` (from 1) holding score `i`.
+async fn crowd(c: &Client, count: i64) -> (String, Session) {
+    let first = device_session(c).await;
+    let id = joined_tournament(c, &first, json!({"max_num_score": 10})).await;
+    write(c, &first, &id, count, Operator::Best).await;
+    for score in 1..count {
+        let user = device_session(c).await;
+        c.join_tournament(&user, &id).await.unwrap();
+        write(c, &user, &id, score, Operator::Best).await;
+    }
+    (id, first)
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn no_limit_lists_ten_records_and_a_cursor() {
+    let c = client();
+    let (id, s) = crowd(&c, 12).await;
+
+    let page = list(&c, &s, request(&id, None)).await;
+
+    assert_eq!(scores(&page), [12, 11, 10, 9, 8, 7, 6, 5, 4, 3]);
+    assert!(!page.next_cursor.is_empty());
+    assert_eq!(
+        list(&c, &s, request(&id, Some(100))).await.records.len(),
+        12
+    );
+    let mut owned = request(&id, None);
+    owned.owner_ids = vec![s.user_id()];
+    let with_owner = list(&c, &s, owned.clone()).await;
+    assert_eq!(scores(&with_owner).len(), 10, "owner_ids without a cursor");
+    owned.cursor = page.next_cursor;
+    let with_cursor = list(&c, &s, owned).await;
+    assert!(with_cursor.records.is_empty(), "owner_ids and a cursor");
+    assert_eq!(scores_of(&with_cursor.owner_records), [12]);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn without_join_required_the_first_write_is_the_score_sent() {
+    let c = client();
+    let s = device_session(&c).await;
+    let fresh = || async {
+        let settings = json!({"authoritative": false, "join_required": false});
+        common::create_tournament(&c, &s, settings).await
+    };
+
+    let id = fresh().await;
+    let result = c.write_tournament_record(&s, &id, record(-5, Operator::Best));
+    assert_api_error_message(result.await, 500, GrpcCode::Internal, WRITE_FAILED);
+    let id = fresh().await;
+    assert_eq!(write(&c, &s, &id, -5, Operator::Decrement).await.score, 0);
+    let id = fresh().await;
+    let negative = TournamentRecordWrite {
+        subscore: -1,
+        ..record(5, Operator::Best)
+    };
+    let result = c.write_tournament_record(&s, &id, negative).await;
+    assert_api_error_message(result, 500, GrpcCode::Internal, WRITE_FAILED);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn an_ascending_joined_tournament_keeps_the_joined_zero() {
+    let c = client();
+    let s = device_session(&c).await;
+    let settings = json!({"sort_order": "asc", "max_num_score": 10});
+    let id = joined_tournament(&c, &s, settings).await;
+
+    let first = write(&c, &s, &id, 10, Operator::Best).await;
+    let second = write(&c, &s, &id, 5, Operator::Best).await;
+
+    assert_eq!((first.score, first.num_score), (0, 1));
+    assert_eq!((second.score, second.num_score), (0, 2));
 }
