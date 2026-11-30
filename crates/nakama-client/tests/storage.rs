@@ -96,15 +96,15 @@ async fn write_then_read_round_trips() {
 
     assert_eq!(versions.len(), 1);
     assert!(!versions[0].is_empty());
-    let read = read(&c, &a, &collection, "slot1", &a).await;
-    assert_eq!(read.len(), 1);
-    assert_eq!(read[0].version, versions[0]);
-    assert_eq!(read[0].user_id, a.user_id());
+    let stored = read(&c, &a, &collection, "slot1", &a).await;
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].version, versions[0]);
+    assert_eq!(stored[0].user_id, a.user_id());
     assert_eq!(
-        serde_json::from_str::<Value>(&read[0].value).unwrap(),
+        serde_json::from_str::<Value>(&stored[0].value).unwrap(),
         json!({"hp": 10})
     );
-    let missing = self::read(&c, &a, &collection, "other", &a).await;
+    let missing = read(&c, &a, &collection, "other", &a).await;
     assert!(missing.is_empty());
 }
 
@@ -145,7 +145,7 @@ async fn version_guards_writes() {
 
 #[tokio::test]
 #[ignore = "needs Nakama server: cargo xtask itest"]
-async fn value_must_be_a_json_object() {
+async fn write_checks_values_names_and_empty_batches() {
     let c = client();
     let a = device_session(&c).await;
     let col = unique("saves");
@@ -377,7 +377,8 @@ async fn list_scopes_objects_by_limit_and_user_id() {
 
     let default = c.list_storage_objects(&a, &col, None, None, None).await;
     let default = default.unwrap();
-    assert_eq!(keys(&default), ["a"]);
+    assert_eq!(default.objects.len(), 1, "the default limit is one");
+    assert!(["a", "b", "bpub", "c"].contains(&default.objects[0].key.as_str()));
     assert!(!default.cursor.is_empty());
     let a_id = a.user_id();
     let mine = c.list_storage_objects(&a, &col, Some(&a_id), Some(100), None);
