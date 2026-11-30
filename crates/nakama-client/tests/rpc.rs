@@ -21,6 +21,12 @@ async fn rpc_echoes_through_the_session() {
         .unwrap();
 
     assert_eq!(rpc.payload, r#"{"hello":"world"}"#);
+
+    let upper = client
+        .rpc(&session, &ECHO.to_uppercase(), Some(r#"{"hello":"world"}"#))
+        .await
+        .unwrap();
+    assert_eq!(upper.payload, r#"{"hello":"world"}"#);
 }
 
 #[tokio::test]

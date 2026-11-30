@@ -2,7 +2,7 @@
 
 use super::Client;
 use super::refresh::bearer_call_at;
-use super::request::{call_at, expand_path};
+use super::request::{call_at, expand_path, path_segments};
 use crate::routes::{self, Route, RouteAuth};
 use crate::{Error, Session, api};
 use std::future::Future;
@@ -35,13 +35,26 @@ impl std::fmt::Debug for HttpKey {
     }
 }
 
+/// The RPC route's path for `id`, which may hold `/` but no empty or dot
+/// segment.
+fn rpc_path(id: &str) -> Result<String, Error> {
+    expand_path(routes::RPC_FUNC.path, &[("id", path_segments("id", id)?)])
+}
+
 impl Client {
     /// Calls the server RPC function `id` as the session's user.
     ///
     /// `payload` is a string the function receives as is, usually JSON. The
     /// client sends it as a JSON string literal, which is what Nakama's REST
     /// gateway expects; `None` sends no body. The reply's `payload` is
-    /// whatever the function returned. `id` is percent-encoded into the path.
+    /// whatever the function returned.
+    ///
+    /// `id` is percent-encoded into the path and may contain `/`. An empty
+    /// `id`, or one with an empty, `.` or `..` segment between slashes, gets
+    /// [`Error::InvalidArgument`] without a request. Nakama looks the
+    /// function up by the lower-cased id (from the 3.42 source,
+    /// `server/api_rpc.go:128`), so `ClientRpc.Echo` and `clientrpc.echo`
+    /// call the same function.
     ///
     /// Pinned against Nakama 3.42:
     /// - `None` reaches the function as an empty payload, and the test
@@ -60,7 +73,7 @@ impl Client {
         payload: Option<&str>,
     ) -> impl Future<Output = Result<api::Rpc, Error>> + Send + use<> {
         let session = session.clone();
-        let path = expand_path(routes::RPC_FUNC.path, &[("id", id)]);
+        let path = rpc_path(id);
         let body = payload.map(str::to_owned);
         self.run(move |inner| async move {
             // The generated route stays Bearer for the session method.
@@ -98,7 +111,7 @@ impl Client {
         payload: Option<&str>,
     ) -> impl Future<Output = Result<api::Rpc, Error>> + Send + use<> {
         let key = http_key.clone();
-        let path = expand_path(routes::RPC_FUNC.path, &[("id", id)]);
+        let path = rpc_path(id);
         let body = payload.map(str::to_owned);
         self.run(move |inner| async move {
             // The key method picks its auth at call time; the generated route is Bearer.
@@ -173,6 +186,32 @@ mod tests {
 
         let url = &fake.requests()[0].url;
         assert!(url.ends_with("/v2/rpc/my%20rpc%2Fx"), "{url}");
+    }
+
+    #[tokio::test]
+    async fn rpc_ids_with_empty_or_dot_segments_are_rejected_without_a_request() {
+        let fake = echo();
+        let client = client(&fake);
+        let key = HttpKey::new("k");
+
+        for id in ["", "/f", "f/", "a//b", ".", "..", "a/./b", "a/../b"] {
+            let with_session = client.rpc(&session(), id, None).await;
+            let with_key = client.rpc_with_http_key(&key, id, None).await;
+            assert!(
+                matches!(with_session, Err(Error::InvalidArgument(_))),
+                "{id:?}: {with_session:?}"
+            );
+            assert!(
+                matches!(with_key, Err(Error::InvalidArgument(_))),
+                "{id:?}: {with_key:?}"
+            );
+        }
+        assert!(fake.requests().is_empty());
+
+        for id in ["a/b", "a.b", "..."] {
+            client.rpc(&session(), id, None).await.unwrap();
+        }
+        assert_eq!(fake.requests().len(), 3);
     }
 
     #[tokio::test]

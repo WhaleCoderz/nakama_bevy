@@ -96,6 +96,22 @@ pub(crate) fn path_segment<'a>(name: &str, value: &'a str) -> Result<&'a str, Er
     Ok(value)
 }
 
+/// Checks a value that may span several path segments, like the RPC id:
+/// `/` is allowed, but the value must not be empty and no segment between
+/// slashes may be empty, `.` or `..`. Returns `value` unchanged, or
+/// [`Error::InvalidArgument`] naming `name`.
+pub(crate) fn path_segments<'a>(name: &str, value: &'a str) -> Result<&'a str, Error> {
+    if value
+        .split('/')
+        .any(|segment| matches!(segment, "" | "." | ".."))
+    {
+        return Err(Error::InvalidArgument(format!(
+            "{name} must not be empty or have an empty, '.' or '..' segment"
+        )));
+    }
+    Ok(value)
+}
+
 /// Replaces each `{name}` in a route's path template with its percent-encoded
 /// value from `params`. A placeholder without a value, or a value without a
 /// placeholder, is [`Error::Internal`]: it is a bug in the caller.
