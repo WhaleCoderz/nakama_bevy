@@ -11,12 +11,12 @@ impl Client {
     ///
     /// The request carries every proto field: `name`, `properties`,
     /// `timestamp` and `external`. A `timestamp` of `None` is left out of the
-    /// body. From the 3.42 source (`server/api_event.go`), the
-    /// REST handler never reads or fills in the timestamp: a `None` reaches the
-    /// server's event handler, if one is registered, unset. It also checks
-    /// neither `name` nor `timestamp`; the server accepts the event
-    /// (`event_is_accepted`). `properties` are user
-    /// data and are sent as given.
+    /// body. From the 3.42 source (`server/api_event.go:28-75`), the REST
+    /// handler never reads or fills in the timestamp: a `None` reaches the
+    /// server's event handler, if one is registered, unset. It checks neither
+    /// `name` nor `timestamp`, so the server accepts the event
+    /// (`event_is_accepted`). `properties` are user data and are sent as
+    /// given.
     ///
     /// `external` has no effect. Nakama 3.42 marks every event that comes in
     /// over the client API as external (from the 3.42 source,
@@ -64,8 +64,9 @@ impl Client {
     /// Seen on a freshly started test server, and not asserted by a test
     /// because the shared test server's other tests matchmake: with no
     /// matchmaking history the reply is `{}`, and it stayed `{}` while one
-    /// and two tickets were waiting. The numbers look like a snapshot that the
-    /// matchmaker refreshes when it processes its tickets, not a live count.
+    /// and two tickets were waiting. The reply is a stored snapshot, not a
+    /// live count: `GetStats` returns the last value `SetStats` stored (from
+    /// the 3.42 source, `server/matchmaker.go:1220-1229`).
     ///
     /// nakama-cpp has no counterpart.
     pub fn get_matchmaker_stats(

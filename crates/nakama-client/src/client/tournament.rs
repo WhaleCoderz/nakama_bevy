@@ -27,8 +27,9 @@ impl Client {
     ///   [`Client::write_tournament_record`] gets 400 `FailedPrecondition`
     ///   `Must join tournament before attempting to write value.`. A second
     ///   join succeeds, adds nothing to the tournament's `size` (on a
-    ///   tournament with a `max_size`) and keeps the user's record. A tournament without `join_required` takes a write
-    ///   with no join, and a later join succeeds.
+    ///   tournament with a `max_size`) and keeps the user's record. A
+    ///   tournament without `join_required` takes a write with no join, and
+    ///   a later join succeeds.
     /// - A tournament that has not started yet can be joined.
     /// - An unknown tournament gets 404 `NotFound` `Tournament not found.`.
     /// - A tournament with `join_required` that has ended gets 400
@@ -203,7 +204,8 @@ impl Client {
     /// `next_cursor` is the last page. Records come in rank order (best score
     /// first, for the default sort order).
     ///
-    /// Pinned against Nakama 3.42, on a tournament of three records:
+    /// Pinned against Nakama 3.42, on a tournament of three records unless a
+    /// bullet says otherwise:
     /// - The server accepts a `limit` of 1 to 100; `Some(0)`, negatives,
     ///   `Some(101)`, `Some(1000)` and `Some(1001)` get 400 `InvalidArgument`
     ///   `Invalid limit - limit must be between 1 and 100.`. `rank_count` was
@@ -310,10 +312,11 @@ impl Client {
     /// Pinned against Nakama 3.42:
     /// - After a delete, [`Client::list_tournament_records`] leaves the record
     ///   out, and (on a tournament with a `max_size`) the tournament's `size`
-    ///   drops by one: the delete removes the user's join too. A tournament with `join_required` then refuses the
-    ///   user's next write with 400 `FailedPrecondition` `Must join tournament
-    ///   before attempting to write value.` until the user joins again, and
-    ///   the write after that starts from `num_score` 1.
+    ///   drops by one: the delete removes the user's join too. A tournament
+    ///   with `join_required` then refuses the user's next write with 400
+    ///   `FailedPrecondition` `Must join tournament before attempting to
+    ///   write value.` until the user joins again, and the write after that
+    ///   starts from `num_score` 1.
     /// - Deleting again, and deleting when the user has no record, both
     ///   succeed.
     /// - An unknown tournament gets 500 `Internal` `Error deleting score from

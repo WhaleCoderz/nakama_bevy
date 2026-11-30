@@ -32,8 +32,8 @@ impl Client {
     /// - `limit`: the server accepts 1 to 100. `None` means 10: a request
     ///   over 12 matching matches returned 10, and `Some(1)`, `Some(12)` and
     ///   `Some(100)` returned 1, 12 and 12. `Some(0)`, `Some(-1)`,
-    ///   `Some(101)` and `Some(1000)` get 400 `InvalidArgument` `Invalid limit
-    ///   - limit must be between 1 and 100.`
+    ///   `Some(101)` and `Some(1000)` get 400 `InvalidArgument`
+    ///   `Invalid limit - limit must be between 1 and 100.`
     ///   (`limit_defaults_to_ten_and_ranges_one_to_a_hundred`).
     /// - `label` is an exact match on the whole label text: the label of one
     ///   match lists that match, and the start of it lists nothing. `query` is

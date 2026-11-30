@@ -129,7 +129,9 @@ impl Client {
     ///   through this API, its owner included.
     /// - `user_id` names the owner and must be set for a user's object: an
     ///   empty `user_id` does not mean "mine", it addresses the objects the
-    ///   server runtime owns. A malformed one, and an explicit nil UUID,
+    ///   server runtime owns (from the 3.42 source,
+    ///   `server/core_storage.go:461-470`: an empty `user_id` reads as the nil
+    ///   UUID). A malformed one, and an explicit nil UUID,
     ///   get 400 `InvalidArgument` `Invalid user ID - make sure user ID is a
     ///   valid UUID.`.
     /// - Compare `value` as parsed JSON, since the server re-serialises it.
@@ -157,7 +159,7 @@ impl Client {
     /// twin route `/v2/storage/{collection}/{userId}` and could silently list
     /// another collection's public objects. The client's URL parser removes
     /// a `.` or `..` segment, so `.` would silently list `/v2/storage/` and
-    /// return no objects. A name that only contains dots (`saves.v2`) works.
+    /// return no objects. A name with dots (`saves.v2`) works.
     ///
     /// Pass the next page's `cursor` from the previous reply; an empty reply
     /// cursor is the last page. As observed on 3.42, the server orders a

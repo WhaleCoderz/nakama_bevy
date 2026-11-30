@@ -79,8 +79,8 @@ const PATH_VALUE: &AsciiSet = &NON_ALPHANUMERIC
 /// Nakama 3.42 decodes `%2F` before it routes a request, so an id with a `/`
 /// would reach a different route than the one the method targets. A value that
 /// is exactly `.` or `..` is rejected too: the URL parser removes such a
-/// segment, so the request would go to the parent path. Ids that only contain
-/// dots (`lb.v2`, `...`) pass. Returns `value` unchanged, or
+/// segment, so the request would go to the parent path. Other ids with dots
+/// (`lb.v2`, `...`) pass. Returns `value` unchanged, or
 /// [`Error::InvalidArgument`] naming `name`.
 pub(crate) fn path_segment<'a>(name: &str, value: &'a str) -> Result<&'a str, Error> {
     if value == "." || value == ".." {

@@ -28,8 +28,7 @@ impl Client {
     /// request. Nakama 3.42 decodes `%2F` before routing, so even an existing
     /// `x/y` leaderboard gets 404 `NotFound` `Not Found` from the router, and
     /// the client's URL parser removes a `.` or `..` segment, which would
-    /// send the request to the parent path. An id that only contains dots
-    /// (`lb.v2`) works.
+    /// send the request to the parent path. An id with dots (`lb.v2`) works.
     ///
     /// Pinned against Nakama 3.42, on a leaderboard whose stored score is 10
     /// (first write, 10 with `Best`):
@@ -107,7 +106,7 @@ impl Client {
     ///   schedule, `None` and `Some(0)` list the current window; the
     ///   record's own `expiry_time` (in seconds) lists it too. On a
     ///   leaderboard with one window, one second less and `Some(1)` list no
-    ///   records. A value that matches no window lists no records. A past
+    ///   records. A value that is not a window's expiry lists no records. A past
     ///   window's expiry lists that window's records (from the 3.42 source,
     ///   `core_leaderboard.go`: a non-zero `expiry` is used as is); that is
     ///   not pinned live, since it needs a wait for a window to roll over.
@@ -140,7 +139,8 @@ impl Client {
     /// neighbours, with the owner's record among them.
     ///
     /// `None` sends no key. Both ids must not contain `/` and must not be
-    /// `.` or `..`: see [`Client::write_leaderboard_record`]. The owner id is a user id.
+    /// `.` or `..`: see [`Client::write_leaderboard_record`]. The owner id is
+    /// a user id.
     ///
     /// Pinned against Nakama 3.42, on a leaderboard of three records:
     /// - `limit: Some(3)` around the middle owner returns all three in rank
