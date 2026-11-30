@@ -95,6 +95,10 @@ impl Client {
     /// parameter, so it stays out of URLs, logs and error text. The call has
     /// no session, so it never refreshes and never resends.
     ///
+    /// Nakama passes the request headers, `Authorization` included, to the
+    /// function (from the 3.42 source, `server/api_rpc.go:207-214`), so the
+    /// function receives the key.
+    ///
     /// `payload` and `id` behave as in [`Client::rpc`]. The test server sets
     /// no `runtime.http_key`, so it accepts the default `defaulthttpkey`.
     /// A wrong key and the empty key (`HttpKey::new("")`) both get 401
