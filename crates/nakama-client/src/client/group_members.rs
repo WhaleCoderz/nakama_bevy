@@ -64,7 +64,8 @@ impl Client {
     /// - an empty `user_ids` is accepted and does nothing, even for an
     ///   outsider or an unknown group;
     /// - an empty `group_id` makes the path `/v2/group//add`, which the
-    ///   server answers 501 `Unimplemented` `Method Not Allowed`.
+    ///   server answers with a 301 redirect to the cleaned path. The client
+    ///   does not follow it, so the call fails with `Error::Api` 301.
     ///
     /// nakama-cpp: `addGroupUsers`.
     pub fn add_group_users(

@@ -422,6 +422,18 @@ async fn delete_group_removes_it() {
     assert!(groups.user_groups.is_empty());
 }
 
+/// Asserts the 301 the server answers for a path with an empty segment.
+fn assert_redirect_not_followed<T: std::fmt::Debug>(result: Result<T, Error>) {
+    match result {
+        Err(Error::Api {
+            status: 301,
+            code: GrpcCode::Unknown,
+            message,
+        }) if message.starts_with("the server answered with a redirect") => {}
+        other => panic!("expected the 301 redirect error, got {other:?}"),
+    }
+}
+
 #[tokio::test]
 #[ignore = "needs Nakama server: cargo xtask itest"]
 async fn malformed_group_id_is_an_api_error() {
@@ -446,14 +458,15 @@ async fn malformed_group_id_is_an_api_error() {
     );
 
     // An empty id: update and delete are refused by the server; the others
-    // reach no route at all.
+    // reach no route: the server redirects `/v2/group//join` to the cleaned
+    // path, which the client does not follow.
     let unset = "Group ID must be set.";
     invalid(client.update_group(&s, rename("")).await, unset);
     invalid(client.delete_group(&s, "").await, unset);
     let join = client.join_group(&s, "").await;
-    assert_api_error_message(join, 501, GrpcCode::Unimplemented, "Method Not Allowed");
+    assert_redirect_not_followed(join);
     let add = client.add_group_users(&s, "", &[&s.user_id()]).await;
-    assert_api_error_message(add, 501, GrpcCode::Unimplemented, "Method Not Allowed");
+    assert_redirect_not_followed(add);
 
     // A well-formed id of no group, and the nil id.
     for unknown in [UNKNOWN_ID, NIL_ID] {

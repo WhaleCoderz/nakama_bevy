@@ -124,7 +124,8 @@ impl Client {
     ///   404 `Group not found.`, and a malformed id gets 400
     ///   `Group ID must be a valid ID.`;
     /// - an empty `group_id` makes the path `/v2/group//join`, which the
-    ///   server answers 501 `Unimplemented` `Method Not Allowed`.
+    ///   server answers with a 301 redirect to the cleaned path. The client
+    ///   does not follow it, so the call fails with `Error::Api` 301.
     ///
     /// nakama-cpp: `joinGroup`.
     pub fn join_group(
