@@ -11,7 +11,10 @@ impl Client {
     ///
     /// The request carries every proto field: `name`, `properties`,
     /// `timestamp` and `external`. A `timestamp` of `None` is left out of the
-    /// body, and the server takes the event as it is. `properties` are user
+    /// body. What 3.42 then records as the event's time is not pinned: the
+    /// test server has no event handler, so no test can read it back, and
+    /// the 3.42 source was not at hand. The server does accept the event
+    /// (`event_is_accepted`). `properties` are user
     /// data and are sent as given.
     ///
     /// `external` has no effect. Nakama 3.42 marks every event that comes in
@@ -50,12 +53,12 @@ impl Client {
     /// and an empty list.
     ///
     /// Pinned against Nakama 3.42
-    /// (`tests/event_and_matches.rs::matchmaker_stats_answer`): after two
-    /// users have been matched, the reply has a `ticket_count` of at least 2,
-    /// an `oldest_ticket_create_time`, and at least one completion with both
-    /// of its times set and `complete_time` not before `create_time`. The test
-    /// does not pin the counts: they depend on every client that matchmakes on
-    /// the server.
+    /// (`tests/event_and_matches.rs::matchmaker_stats_answer`), after two
+    /// users have been matched: every field the server sends has the type
+    /// above, and every completion has both of its times with `complete_time`
+    /// not before `create_time`. No count is pinned: the numbers depend on
+    /// every client that matchmakes on the server, and a test cannot know
+    /// that the reply already holds its own tickets.
     ///
     /// Seen on a freshly started test server, and not asserted by a test
     /// because the shared test server's other tests matchmake: with no

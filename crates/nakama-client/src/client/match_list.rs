@@ -12,6 +12,14 @@ impl Client {
     ///
     /// The request carries every proto field. A `None` field sends no key,
     /// and a `Some` always sends one, `Some(0)` and `Some(false)` included.
+    /// For each field, `None` means no filter on it (pinned in
+    /// `tests/event_and_matches.rs`): `label` `None` and `query` `None` list
+    /// matches whatever their label, relayed ones with no label included
+    /// (`list_matches_tells_the_kinds_apart`, `size_filters_bound_the_player_count`);
+    /// `min_size` `None` has no lower bound, so empty matches are listed, and
+    /// `max_size` `None` has no upper bound (`size_filters_bound_the_player_count`);
+    /// `authoritative` `None` lists both kinds and `limit` `None` means 10, as
+    /// below.
     /// The reply is one page: there is no cursor.
     ///
     /// Pinned against Nakama 3.42 (`tests/event_and_matches.rs`):

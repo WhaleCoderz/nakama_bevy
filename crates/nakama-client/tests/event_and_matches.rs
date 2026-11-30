@@ -189,63 +189,91 @@ async fn matchmaker_stats_answer() {
 
     pair_users().await;
 
-    // The counts depend on every test that matchmakes on this server, so only
-    // the fields and their types are pinned.
+    // Other binaries matchmake on this server and the numbers are a shared
+    // snapshot, so no count and no non-empty list is pinned: only the type of
+    // every field the server sends.
     let stats = c.get_matchmaker_stats(&s).await.unwrap();
-    assert!(stats.ticket_count >= 2, "{stats:?}");
-    assert!(stats.oldest_ticket_create_time.is_some(), "{stats:?}");
-    assert!(!stats.completions.is_empty(), "{stats:?}");
     for done in &stats.completions {
         let (created, completed) = (done.create_time.as_ref(), done.complete_time.as_ref());
         assert!(created.is_some() && completed.is_some(), "{done:?}");
         assert!(completed.unwrap().seconds >= created.unwrap().seconds);
     }
     let raw = raw_stats(&s).await;
-    assert!(raw["ticket_count"].is_number(), "{raw}");
-    assert!(raw["oldest_ticket_create_time"].is_string(), "{raw}");
-    let first = &raw["completions"][0];
-    assert!(first["create_time"].is_string(), "{raw}");
-    assert!(first["complete_time"].is_string(), "{raw}");
+    assert!(raw.is_object(), "{raw}");
+    let kind = |key: &str, ok: fn(&serde_json::Value) -> bool| {
+        assert!(raw.get(key).is_none_or(ok), "{key} in {raw}");
+    };
+    kind("ticket_count", serde_json::Value::is_number);
+    kind("oldest_ticket_create_time", serde_json::Value::is_string);
+    kind("completions", |v| {
+        v.as_array().is_some_and(|all| {
+            all.iter()
+                .all(|c| c["create_time"].is_string() && c["complete_time"].is_string())
+        })
+    });
 }
 
 #[tokio::test]
 #[ignore = "needs Nakama server: cargo xtask itest"]
 async fn list_matches_tells_the_kinds_apart() {
     let c = client();
-    let (_c, s, socket) = connected_socket(Protocol::Protobuf).await;
+    let (_c1, s, one) = connected_socket(Protocol::Protobuf).await;
+    let (_c2, _s2, two) = connected_socket(Protocol::Protobuf).await;
+    let (_c3, _s3, three) = connected_socket(Protocol::Protobuf).await;
     let label = unique("kind");
     let authoritative = auth_match(&c, &s, &label).await;
-    let relayed = socket.create_match("").await.unwrap();
-    let only = |authoritative: Option<bool>| ListMatchesRequest {
+    let relayed = one.create_match("").await.unwrap().match_id;
+    // Three users in each match: a size of 3 isolates both from the matches
+    // of every other test, and only `authoritative` tells these two apart.
+    for socket in [&one, &two, &three] {
+        socket
+            .join_match(&authoritative, HashMap::new())
+            .await
+            .unwrap();
+    }
+    for socket in [&two, &three] {
+        socket.join_match(&relayed, HashMap::new()).await.unwrap();
+    }
+    let threes = |authoritative: Option<bool>| ListMatchesRequest {
         authoritative,
+        min_size: Some(3),
+        max_size: Some(3),
         limit: Some(100),
         ..NO_FILTER
     };
 
+    let both = lists_all(&c, &s, threes(None), &[&authoritative, &relayed]).await;
+    assert!(both.contains(&authoritative) && both.contains(&relayed));
+    let auth_only = lists_all(&c, &s, threes(Some(true)), &[&authoritative]).await;
+    assert!(!auth_only.contains(&relayed));
+    let relayed_only = lists_all(&c, &s, threes(Some(false)), &[&relayed]).await;
+    assert!(!relayed_only.contains(&authoritative));
     let named = ListMatchesRequest {
-        authoritative: Some(true),
         label: Some(label.clone()),
-        ..NO_FILTER
+        ..threes(Some(true))
     };
     lists_exactly(&c, &s, named, &[&authoritative]).await;
-    let relayed_only = lists_all(&c, &s, only(Some(false)), &[&relayed.match_id]).await;
-    assert!(!relayed_only.contains(&authoritative));
-    let both = lists_all(&c, &s, only(None), &[&authoritative, &relayed.match_id]).await;
-    assert!(both.contains(&authoritative) && both.contains(&relayed.match_id));
-    let auth_only = lists_all(&c, &s, only(Some(true)), &[&authoritative]).await;
-    assert!(!auth_only.contains(&relayed.match_id));
-    let list = c.list_matches(&s, only(None)).await.unwrap();
-    let found = |id: &str| list.matches.iter().find(|m| m.match_id == id);
-    let (auth, rel) = (
-        found(&authoritative).unwrap(),
-        found(&relayed.match_id).unwrap(),
-    );
-    assert!(auth.authoritative && auth.label.as_deref() == Some(label.as_str()));
+    check_kind_fields(&c, &s, threes(None), &authoritative, &relayed, &label).await;
+}
+
+/// The fields that differ between an authoritative and a relayed match.
+async fn check_kind_fields(
+    c: &Client,
+    s: &Session,
+    request: ListMatchesRequest,
+    authoritative: &str,
+    relayed: &str,
+    label: &str,
+) {
+    let list = c.list_matches(s, request).await.unwrap();
+    let found = |id: &str| list.matches.iter().find(|m| m.match_id == id).unwrap();
+    let (auth, rel) = (found(authoritative), found(relayed));
+    assert!(auth.authoritative && auth.label.as_deref() == Some(label));
     assert!(auth.tick_rate > 0 && !auth.handler_name.is_empty());
     assert!(!rel.authoritative && rel.label.is_none());
     assert_eq!(
         (rel.tick_rate, rel.handler_name.as_str(), rel.size),
-        (0, "", 1)
+        (0, "", 3)
     );
 }
 
