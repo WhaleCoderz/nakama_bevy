@@ -17,14 +17,22 @@ Open items from the reviews of the phases so far, from phase 1 to phase 4 (frien
 - Rename the request layer's `bearer` parameter (in `client/request.rs` and its callers) to `credential`, since it now also carries the HTTP key.
 - An out-of-range enum value in a request body (for example `operator: 9`) surfaces as `Error::Internal("failed to encode request body: ...")` and sends nothing. `Error::InvalidArgument` would fit better.
 - A storage read with an empty `user_id` addresses objects the server runtime owns. The rustdoc states this, but no live test pins it, because creating a server-owned object needs the console API or a runtime RPC.
-- Three facts are cited from the 3.42 source and not pinned live. The default `limit` of 100 for `list_tournaments` and `list_tournament_records_around_owner` needs more than 100 items. `expiry` selecting a past reset window on leaderboards and tournaments with a reset schedule needs a reset period to elapse. The matchmaker stats `{}` answer for a server with no matchmaking history cannot be guaranteed on the shared test server.
-- `path_segment` (which rejects `/`, `.` and `..` in a path id) is used by storage, leaderboards and tournaments only. The phase 4a group, user and friend ids, and the RPC id, still go through `expand_path` alone. Decide whether to apply it there.
+- Three facts are cited from the 3.42 source and not pinned live:
+  - the default `limit` of 100 for `list_tournaments` and `list_tournament_records_around_owner`, which needs more than 100 items;
+  - `expiry` selecting a past reset window on leaderboards and tournaments with a reset schedule, which needs a reset period to elapse;
+  - the matchmaker stats `{}` answer for a server with no matchmaking history, which the shared test server cannot guarantee.
+- `path_segment` (which rejects `/`, `.` and `..` in a path id) covers storage, leaderboards and tournaments, and the RPC id has its own segment check. The phase 4a group and user path ids (`client/group.rs`, `client/group_members.rs`) and the chat channel id (`client/chat.rs`) still go through `expand_path` alone. Redirects are not followed, so a bad id there gets an error status rather than `Error::InvalidArgument`. Decide whether to check them too, for a clearer error.
 - Draft the upstream issue for the maintainer to file: Nakama 3.42 answers a negative leaderboard `score` or `subscore` with 500 `Internal` instead of 400, because a DB `CHECK` violation causes it (v3.42.0 `server/core_leaderboard.go:531-533`). `Decrement` with a negative score raises the stored score. The client rustdoc already pins it.
 - Draft the upstream issue for the maintainer to file: Nakama 3.42 answers a malformed `ListLeaderboardRecordsAroundOwner` cursor with 500 `Internal`, while the list route answers 400 `Cursor is invalid or expired.` (v3.42.0 `server/core_leaderboard.go:904-905`, `server/api_leaderboard.go:279`). The client rustdoc already pins it.
 - Draft the upstream issue for the maintainer to file: on an ascending tournament with `join_required`, a `Best` write never stores a positive score. The join inserts score 0 and `Best` is `LEAST` (v3.42.0 `server/core_tournament.go:136-141`, `:486`). The client rustdoc already pins it.
-- Draft the upstream issue for the maintainer to file: Nakama 3.42 `DeleteTournamentRecord` maps errors through the leaderboard sentinels, so an unknown or authoritative tournament gets 500 `Error deleting score from tournament.` (v3.42.0 `server/api_tournament.go:69-72` against `server/core_tournament.go:640-646`). The client rustdoc already pins it.
+- Draft the upstream issue for the maintainer to file: Nakama 3.42 `DeleteTournamentRecord` maps errors through the leaderboard sentinels, so an unknown or authoritative tournament gets 500 `Error deleting score from tournament.` (v3.42.0 `server/api_tournament.go:69-72` against `server/core_tournament.go:640-646`). The client rustdoc already pins it. The expected answers are 404 `NotFound` for an unknown tournament and 400 for an authoritative one.
 - Draft the upstream issue for the maintainer to file: past `max_num_score`, a `join_required` tournament write gets 200 with the unchanged record, while the no-join path gets 400 (v3.42.0 `server/core_tournament.go:527-529`). The client rustdoc already pins it.
 - Draft the upstream issue for the maintainer to file: Nakama 3.42 answers a malformed `ListTournaments` cursor with 500 `Unknown` (v3.42.0 `server/api_tournament.go:250-258`). The client rustdoc already pins it.
+- `Query::optional(Some(""))` sends the key with an empty value (`user_id=`, `cursor=`), as the "a `Some` always sends one" rule says. Only `list_matches` (`label=`) and `list_groups` pin what the server does with an empty key. Pin the others, or decide whether `Some("")` should send no key for string fields.
+- A runtime before-hook that rejects a bearer call with `Unauthenticated` produces a 401, which bearer calls answer with one refresh and resend. Decide whether to resend only after the server's own token rejection, as `rpc` does.
+- `tests/tournaments.rs` lists by fixed categories (0, 10, 20-22, 30, 50, 127) and `list_limits_and_cursor` assumes a fresh server: a manual rerun on the same server, or within the same second, can fail. Use a per-run category, or narrow by the run's ids.
+- `tests/tournaments.rs` and `tests/tournament_records.rs` duplicate the score, record, write and list helpers; move them to `tests/common`. `client/tournament.rs` is 574 lines, about 230 of them tests; move the tests to `client/tournament/tests.rs`, as `client/link/tests.rs` does.
+- `tests/server/main.go`: `InitModule` (71 lines) and `rpcCreateTournament` (55 lines) are over the 50-line function limit.
 
 ## Phase 4b (purchases)
 
@@ -43,7 +51,7 @@ Open items from the reviews of the phases so far, from phase 1 to phase 4 (frien
 - Add a contact method to `CODE_OF_CONDUCT.md`. Its placeholder reads `[maintainer: add a contact method before the first release]`.
 - Enable GitHub private vulnerability reporting, which `SECURITY.md` points to.
 - Write a README section on the realtime socket.
-- Decide on `#[non_exhaustive]` for `Frame`, `ConnectRequest` and `ChannelType`.
+- Decide on `#[non_exhaustive]` for `Frame`, `ConnectRequest`, `ChannelType`, `StoragePermissionRead` and `StoragePermissionWrite`.
 - Decide whether to rename the Bevy `MatchmakerMatched` message so it matches its siblings' suffix style.
 - Consider a typed `list_parties` cursor that carries its own `limit`, `open` and `query`, so a mismatched reuse cannot happen through this crate.
 - Verify the socket's dial race on Windows and macOS.
