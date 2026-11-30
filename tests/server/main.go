@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"time"
 
 	"github.com/heroiclabs/nakama-common/runtime"
@@ -187,7 +188,7 @@ func rpcCreateTournament(ctx context.Context, logger runtime.Logger, db *sql.DB,
 		return fallback
 	}
 
-	id := fmt.Sprintf("tournament_%d", time.Now().UnixNano())
+	id := fmt.Sprintf("tournament_%d_%d", time.Now().UnixNano(), rand.Int64())
 	authoritative := getBool("authoritative", true)
 	sortOrder := getString("sort_order", "desc")
 	operator := getString("operator", "best")

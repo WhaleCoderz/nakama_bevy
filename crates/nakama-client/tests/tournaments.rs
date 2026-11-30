@@ -456,3 +456,17 @@ async fn an_end_time_before_the_start_time_is_rejected() {
 
     assert_api_error_message(result.await, 400, GrpcCode::InvalidArgument, TIME_ORDER);
 }
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn created_tournaments_get_distinct_ids() {
+    let c = client();
+    let s = device_session(&c).await;
+
+    let creates = (0..32).map(|_| create_tournament(&c, &s, json!({})));
+    let mut ids = futures::future::join_all(creates).await;
+
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), 32);
+}
