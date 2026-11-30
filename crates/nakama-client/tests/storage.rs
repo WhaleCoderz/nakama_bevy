@@ -451,6 +451,26 @@ async fn list_rejects_a_slash_in_the_collection() {
 
 #[tokio::test]
 #[ignore = "needs Nakama server: cargo xtask itest"]
+async fn list_rejects_a_dot_segment_collection() {
+    let c = client();
+    let a = device_session(&c).await;
+
+    for collection in [".", ".."] {
+        let result = c
+            .list_storage_objects(&a, collection, None, None, None)
+            .await;
+        assert!(
+            matches!(result, Err(nakama_client::Error::InvalidArgument(_))),
+            "{collection}: {result:?}"
+        );
+    }
+    let dotted = format!("{}.v2", unique("saves"));
+    let page = c.list_storage_objects(&a, &dotted, None, Some(1), None);
+    assert!(page.await.unwrap().objects.is_empty());
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
 async fn delete_respects_version() {
     let c = client();
     let a = device_session(&c).await;

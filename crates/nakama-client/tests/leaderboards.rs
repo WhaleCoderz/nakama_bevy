@@ -494,3 +494,143 @@ async fn metadata_comes_back_reserialised() {
     let listed = list(&c, &s, request(&id, Some(10))).await;
     assert_eq!(listed.records[0].metadata, r#"{"k": 1}"#);
 }
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn decrement_accepts_a_negative_score_and_other_operators_do_not() {
+    let c = client();
+    let s = device_session(&c).await;
+    let id = board(&c, &s, json!({})).await;
+    write(&c, &s, &id, 10, Operator::Best).await;
+
+    let up = write(&c, &s, &id, -5, Operator::Decrement).await;
+    assert_eq!((up.score, up.num_score), (15, 2));
+    for op in [Operator::Best, Operator::Set, Operator::Increment] {
+        let result = c.write_leaderboard_record(&s, &id, record(-5, op)).await;
+        assert_api_error_message(result, 500, GrpcCode::Internal, WRITE_FAILED);
+    }
+    let decr = board(&c, &s, json!({"operator": "decr"})).await;
+    let first = write(&c, &s, &decr, -5, Operator::NoOverride).await;
+    assert_eq!(first.score, 0);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn a_negative_subscore_is_rejected() {
+    let c = client();
+    let s = device_session(&c).await;
+    let id = board(&c, &s, json!({})).await;
+    let negative = LeaderboardRecordWrite {
+        subscore: -1,
+        ..record(1, Operator::Best)
+    };
+
+    let result = c.write_leaderboard_record(&s, &id, negative).await;
+
+    assert_api_error_message(result, 500, GrpcCode::Internal, WRITE_FAILED);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn metadata_must_be_a_json_object() {
+    let c = client();
+    let s = device_session(&c).await;
+    let id = board(&c, &s, json!({})).await;
+
+    for metadata in ["[1]", "1", "\"x\"", "null", " "] {
+        let body = LeaderboardRecordWrite {
+            metadata: metadata.to_owned(),
+            ..record(1, Operator::Best)
+        };
+        let result = c.write_leaderboard_record(&s, &id, body).await;
+        assert_api_error_message(result, 400, GrpcCode::InvalidArgument, BAD_METADATA);
+    }
+    let padded = LeaderboardRecordWrite {
+        metadata: r#"  {"a":1}"#.to_owned(),
+        ..record(1, Operator::Best)
+    };
+    let stored = c.write_leaderboard_record(&s, &id, padded).await.unwrap();
+    assert_eq!(stored.metadata, r#"{"a": 1}"#);
+}
+
+fn with_metadata(score: i64, op: Operator, metadata: &str) -> LeaderboardRecordWrite {
+    LeaderboardRecordWrite {
+        metadata: metadata.to_owned(),
+        ..record(score, op)
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn an_unchanged_record_keeps_its_metadata_and_count() {
+    let c = client();
+    let s = device_session(&c).await;
+    let id = board(&c, &s, json!({})).await;
+    let first = with_metadata(10, Operator::Best, r#"{"v":1}"#);
+    c.write_leaderboard_record(&s, &id, first).await.unwrap();
+
+    let unchanged = [
+        with_metadata(5, Operator::Best, r#"{"v":2}"#),
+        with_metadata(10, Operator::Best, r#"{"v":3}"#),
+        with_metadata(10, Operator::Set, r#"{"v":4}"#),
+        with_metadata(0, Operator::Increment, r#"{"v":5}"#),
+        with_metadata(0, Operator::Decrement, r#"{"v":6}"#),
+    ];
+    for write in unchanged {
+        let label = format!("{write:?}");
+        let stored = c.write_leaderboard_record(&s, &id, write).await.unwrap();
+        assert_eq!(
+            (stored.num_score, stored.metadata.as_str()),
+            (1, r#"{"v": 1}"#),
+            "{label}"
+        );
+    }
+    let raised = c
+        .write_leaderboard_record(&s, &id, record(20, Operator::Best))
+        .await;
+    let raised = raised.unwrap();
+    assert_eq!(
+        (raised.num_score, raised.metadata.as_str()),
+        (2, r#"{"v": 1}"#)
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn owner_ids_with_a_cursor_and_no_limit_list_one_record() {
+    let c = client();
+    let b = three(&c).await;
+    let first = list(&c, &b.top, request(&b.id, Some(1))).await;
+    let mut page = request(&b.id, None);
+    page.owner_ids = vec![b.mid.user_id()];
+    page.cursor = first.next_cursor;
+
+    let reply = list(&c, &b.top, page).await;
+
+    assert_eq!(scores(&reply), [20]);
+    assert_eq!(owners(&reply.owner_records), [b.mid.user_id()]);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn dot_ids_never_reach_the_server() {
+    let c = client();
+    let s = device_session(&c).await;
+
+    for id in [".", ".."] {
+        let write = c.write_leaderboard_record(&s, id, record(1, Operator::Best));
+        let write = write.await;
+        assert!(
+            matches!(write, Err(Error::InvalidArgument(_))),
+            "{id}: {write:?}"
+        );
+        let owner = c.list_leaderboard_records_around_owner(&s, "lb", id, None, None, None);
+        let owner = owner.await;
+        assert!(
+            matches!(owner, Err(Error::InvalidArgument(_))),
+            "{id}: {owner:?}"
+        );
+    }
+    let dotted = create_leaderboard(&c, &s, json!({"id": format!("{}.v2", unique("lb"))})).await;
+    assert_eq!(write(&c, &s, &dotted, 3, Operator::Best).await.score, 3);
+}

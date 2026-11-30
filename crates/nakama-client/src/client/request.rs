@@ -77,9 +77,17 @@ const PATH_VALUE: &AsciiSet = &NON_ALPHANUMERIC
 /// Checks that `value` can be a single path segment: it must not contain `/`.
 ///
 /// Nakama 3.42 decodes `%2F` before it routes a request, so an id with a `/`
-/// would reach a different route than the one the method targets. Returns
-/// `value` unchanged, or [`Error::InvalidArgument`] naming `name`.
+/// would reach a different route than the one the method targets. A value that
+/// is exactly `.` or `..` is rejected too: the URL parser removes such a
+/// segment, so the request would go to the parent path. Ids that only contain
+/// dots (`lb.v2`, `...`) pass. Returns `value` unchanged, or
+/// [`Error::InvalidArgument`] naming `name`.
 pub(crate) fn path_segment<'a>(name: &str, value: &'a str) -> Result<&'a str, Error> {
+    if value == "." || value == ".." {
+        return Err(Error::InvalidArgument(format!(
+            "{name} must not be '.' or '..': the URL parser removes the segment"
+        )));
+    }
     if value.contains('/') {
         return Err(Error::InvalidArgument(format!(
             "{name} must not contain '/': the server decodes %2F before routing"
@@ -331,6 +339,20 @@ mod tests {
             message.starts_with("collection must not contain '/'"),
             "{message}"
         );
+    }
+
+    #[test]
+    fn path_segment_rejects_dot_segments_but_not_dotted_ids() {
+        for id in [".", ".."] {
+            let result = path_segment("collection", id);
+            let Err(Error::InvalidArgument(message)) = result else {
+                panic!("{id}: got {result:?}");
+            };
+            assert!(message.starts_with("collection must not be"), "{message}");
+        }
+        for id in ["lb.v2", "...", ".a", "a.", "..a"] {
+            assert_eq!(path_segment("id", id), Ok(id));
+        }
     }
 
     #[test]

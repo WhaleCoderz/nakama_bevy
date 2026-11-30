@@ -20,13 +20,16 @@ impl Client {
     /// `record` carries every proto field. Set `record.operator` to an
     /// [`api::Operator`] cast with `as i32`: `NoOverride` (0) uses the
     /// leaderboard's own operator, any other value overrides it for this
-    /// write. `metadata` must be a JSON string or empty.
+    /// write. `metadata` must be a JSON object, as text, or empty.
     ///
     /// `leaderboard_id` is percent-encoded into the path (a space and a `%`
-    /// round-trip), but it must not contain `/`: that returns
-    /// [`Error::InvalidArgument`] without sending a request. Nakama 3.42
-    /// decodes `%2F` before routing, so even an existing `x/y` leaderboard
-    /// gets 404 `NotFound` `Not Found` from the router.
+    /// round-trip), but it must not contain `/` and must not be exactly `.`
+    /// or `..`: those return [`Error::InvalidArgument`] without sending a
+    /// request. Nakama 3.42 decodes `%2F` before routing, so even an existing
+    /// `x/y` leaderboard gets 404 `NotFound` `Not Found` from the router, and
+    /// the client's URL parser removes a `.` or `..` segment, which would
+    /// send the request to the parent path. An id that only contains dots
+    /// (`lb.v2`) works.
     ///
     /// Pinned against Nakama 3.42, on a leaderboard whose stored score is 10
     /// (first write, 10 with `Best`):
@@ -34,7 +37,12 @@ impl Client {
     ///   with `Set`, 14 with `Increment` and 6 with `Decrement`. A second
     ///   write of 20 stores 20 with `Best`, 20 with `Set`, 30 with
     ///   `Increment` and 0 with `Decrement` (the score does not go below 0).
-    ///   Every write but a lower `Best` raises `num_score` to 2.
+    ///   Each of these raises `num_score` to 2, except a lower `Best`.
+    /// - A write that leaves the stored score unchanged is not counted: a
+    ///   lower or equal `Best`, an equal `Set` and an `Increment` or
+    ///   `Decrement` of 0 all keep `num_score` and the stored `metadata`, and
+    ///   drop the new `metadata`. An empty `metadata` keeps the stored one
+    ///   (it does not clear it).
     /// - `NoOverride` follows the leaderboard's operator: a second write of 4
     ///   after 10 stores 10 on a `best` leaderboard, 4 on `set`, 14 on `incr`
     ///   and 0 on `decr`. On a `decr` leaderboard the first write stores 0,
@@ -43,12 +51,17 @@ impl Client {
     /// - An unknown leaderboard gets 404 `NotFound` `Leaderboard not found.`.
     /// - An `authoritative` leaderboard gets 403 `PermissionDenied`
     ///   `Leaderboard only allows authoritative score submissions.`.
-    /// - A `metadata` that is not JSON gets 400 `InvalidArgument` `Metadata
-    ///   value must be JSON, if provided.`. Valid metadata comes back
+    /// - A `metadata` that is not a JSON object gets 400 `InvalidArgument`
+    ///   `Metadata value must be JSON, if provided.`: `not json`, `[1]`, `1`,
+    ///   `"x"`, `null` and a blank text all get it. Leading whitespace before
+    ///   the object is accepted. Valid metadata comes back
     ///   re-serialised, in the write reply and in a list: `{"k":1}` is
     ///   returned as the text `{"k": 1}` (a space after the colon).
-    /// - A negative score gets 500 `Internal` `Error writing score to
-    ///   leaderboard.`; 0 is accepted.
+    /// - A negative score or subscore gets 500 `Internal` `Error writing
+    ///   score to leaderboard.` (the database rejects it), except with
+    ///   `Decrement`, which accepts a negative score and adds its magnitude:
+    ///   10 then `Decrement` of -5 stores 15. A `decr` leaderboard's first
+    ///   write of -5 stores 0. A score of 0 is accepted.
     ///
     /// nakama-cpp: `writeLeaderboardRecord`.
     pub fn write_leaderboard_record(
@@ -69,8 +82,8 @@ impl Client {
     ///
     /// The request carries every proto field. An empty `owner_ids` and an
     /// empty `cursor` send no key, and neither does a `None`; `owner_ids`
-    /// sends one key per id. `leaderboard_id` must not contain `/`: see
-    /// [`Client::write_leaderboard_record`].
+    /// sends one key per id. `leaderboard_id` must not contain `/` and must not
+    /// be `.` or `..`: see [`Client::write_leaderboard_record`].
     ///
     /// Pass the previous reply's `next_cursor` as `cursor`; an empty
     /// `next_cursor` is the last page. As observed on 3.42, records come in
@@ -83,16 +96,21 @@ impl Client {
     ///   between 1 and 1000.`.
     /// - `owner_ids` fills `owner_records` with those owners' records (an
     ///   owner with no record, such as a fresh user, is left out; the reply is
-    ///   still 200). With a `limit`, `records` is the
-    ///   normal page and still includes the owners; with `limit: None`,
-    ///   `records` is empty.
+    ///   still 200). With a `limit`, `records` is the normal page and still
+    ///   includes the owners. With `limit: None` and no `cursor`, `records`
+    ///   is empty; with `limit: None` and a `cursor`, `records` holds one
+    ///   record (the default limit of 1 applies).
     /// - A malformed id in `owner_ids` gets 400 `InvalidArgument` `One or more
     ///   owner IDs are invalid.`, and a malformed `cursor` gets 400 `Cursor
     ///   is invalid or expired.`.
     /// - `expiry` selects the reset window. On a leaderboard with a reset
     ///   schedule, `None` and `Some(0)` list the current window; the
-    ///   record's own `expiry_time` (in seconds) lists it too, and any other
-    ///   value (one second less, `Some(1)`) lists no records.
+    ///   record's own `expiry_time` (in seconds) lists it too. On a
+    ///   leaderboard with one window, one second less and `Some(1)` list no
+    ///   records. A value that matches no window lists no records. A past
+    ///   window's expiry lists that window's records (from the 3.42 source,
+    ///   `core_leaderboard.go`: a non-zero `expiry` is used as is); that is
+    ///   not pinned live, since it needs a wait for a window to roll over.
     /// - An unknown leaderboard gets 404 `NotFound` `Leaderboard not found.`.
     ///
     /// nakama-cpp: `listLeaderboardRecords`.
@@ -121,8 +139,8 @@ impl Client {
     /// Lists the records around an owner's record: the owner's rank-order
     /// neighbours, with the owner's record among them.
     ///
-    /// `None` sends no key. Both ids must not contain `/`: see
-    /// [`Client::write_leaderboard_record`]. The owner id is a user id.
+    /// `None` sends no key. Both ids must not contain `/` and must not be
+    /// `.` or `..`: see [`Client::write_leaderboard_record`]. The owner id is a user id.
     ///
     /// Pinned against Nakama 3.42, on a leaderboard of three records:
     /// - `limit: Some(3)` around the middle owner returns all three in rank
@@ -135,8 +153,8 @@ impl Client {
     ///   above.
     /// - An owner with no record gets 200 and an empty list.
     /// - `expiry` selects the reset window as in
-    ///   [`Client::list_leaderboard_records`]: a value that is not the
-    ///   window's expiry lists no records.
+    ///   [`Client::list_leaderboard_records`]: on a leaderboard with one
+    ///   window, a value that is not that window's expiry lists no records.
     /// - A malformed `owner_id` gets 400 `InvalidArgument` `Invalid owner ID
     ///   provided.`. A malformed `cursor` gets 500 `Internal` `Error querying
     ///   records from leaderboard.`, not a 400.
@@ -173,7 +191,7 @@ impl Client {
 
     /// Deletes the session user's record from a leaderboard.
     ///
-    /// `leaderboard_id` must not contain `/`: see
+    /// `leaderboard_id` must not contain `/` and must not be `.` or `..`: see
     /// [`Client::write_leaderboard_record`].
     ///
     /// Pinned against Nakama 3.42:

@@ -151,10 +151,13 @@ impl Client {
     /// Lists the objects of a collection, a page at a time.
     ///
     /// `collection` is percent-encoded into the path, but it must not
-    /// contain `/`: that returns [`Error::InvalidArgument`] without sending a
-    /// request. Nakama 3.42 decodes `%2F` before routing, so `x/y` would
-    /// reach the user-scoped twin route `/v2/storage/{collection}/{userId}`
-    /// and could silently list another collection's public objects.
+    /// contain `/` and must not be exactly `.` or `..`: those return
+    /// [`Error::InvalidArgument`] without sending a request. Nakama 3.42
+    /// decodes `%2F` before routing, so `x/y` would reach the user-scoped
+    /// twin route `/v2/storage/{collection}/{userId}` and could silently list
+    /// another collection's public objects. The client's URL parser removes
+    /// a `.` or `..` segment, so `.` would silently list `/v2/storage/` and
+    /// return no objects. A name that only contains dots (`saves.v2`) works.
     ///
     /// Pass the next page's `cursor` from the previous reply; an empty reply
     /// cursor is the last page. As observed on 3.42, the server orders a
