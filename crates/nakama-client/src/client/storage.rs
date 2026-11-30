@@ -305,13 +305,17 @@ mod tests {
             user_id: "u".into(),
         };
 
+        let session = session();
+
         client(&fake)
-            .read_storage_objects(&session(), vec![id])
+            .read_storage_objects(&session, vec![id])
             .await
             .unwrap();
 
         let request = &fake.requests()[0];
+        let expected = format!("Bearer {}", session.token());
         assert_eq!(request.method, HttpMethod::Post);
+        assert_eq!(header(request, "Authorization"), Some(expected.as_str()));
         assert!(request.url.ends_with("/v2/storage"), "got {}", request.url);
         assert_eq!(
             json_body(request),
@@ -332,7 +336,13 @@ mod tests {
         none.await.unwrap();
 
         let requests = fake.requests();
+        let expected = format!("Bearer {}", session.token());
         assert_eq!(requests[0].method, HttpMethod::Get);
+        assert_eq!(
+            header(&requests[0], "Authorization"),
+            Some(expected.as_str())
+        );
+        assert!(requests[0].body.is_none());
         assert!(
             requests[0]
                 .url
@@ -371,13 +381,17 @@ mod tests {
             version: "v".into(),
         };
 
+        let session = session();
+
         client(&fake)
-            .delete_storage_objects(&session(), vec![id])
+            .delete_storage_objects(&session, vec![id])
             .await
             .unwrap();
 
         let request = &fake.requests()[0];
+        let expected = format!("Bearer {}", session.token());
         assert_eq!(request.method, HttpMethod::Put);
+        assert_eq!(header(request, "Authorization"), Some(expected.as_str()));
         assert!(
             request.url.ends_with("/v2/storage/delete"),
             "got {}",

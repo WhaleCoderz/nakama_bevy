@@ -139,6 +139,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn list_matches_sends_an_empty_label_and_query() {
+        let fake = FakeHttpTransport::new(|_| json_response(200, json!({})));
+        let request = api::ListMatchesRequest {
+            label: Some(String::new()),
+            query: Some(String::new()),
+            ..Default::default()
+        };
+
+        let list = client(&fake).list_matches(&session(), request);
+        list.await.unwrap();
+
+        let url = &fake.requests()[0].url;
+        assert!(url.ends_with("/v2/match?label=&query="), "{url}");
+    }
+
+    #[tokio::test]
     async fn list_matches_sends_no_key_for_the_defaults() {
         let fake = FakeHttpTransport::new(|_| json_response(200, json!({})));
 

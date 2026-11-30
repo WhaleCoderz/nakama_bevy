@@ -319,6 +319,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn around_owner_sends_no_key_for_the_defaults() {
+        let fake = FakeHttpTransport::new(|_| json_response(200, json!({})));
+
+        let list = client(&fake).list_leaderboard_records_around_owner(
+            &session(),
+            "lb",
+            "u1",
+            None,
+            None,
+            None,
+        );
+        list.await.unwrap();
+
+        let url = &fake.requests()[0].url;
+        assert!(url.ends_with("/v2/leaderboard/lb/owner/u1"), "{url}");
+    }
+
+    #[tokio::test]
     async fn around_owner_encodes_both_ids() {
         let fake = FakeHttpTransport::new(|_| json_response(200, json!({})));
         let session = session();

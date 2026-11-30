@@ -468,7 +468,8 @@ mod tests {
             tournament_id: "t1".into(),
             owner_ids: vec!["a".into()],
             limit: Some(2),
-            ..Default::default()
+            cursor: "c".into(),
+            expiry: Some(10),
         };
 
         client
@@ -485,7 +486,10 @@ mod tests {
 
         let requests = fake.requests();
         let expected = [
-            (HttpMethod::Get, "/v2/tournament/t1?owner_ids=a&limit=2"),
+            (
+                HttpMethod::Get,
+                "/v2/tournament/t1?owner_ids=a&limit=2&cursor=c&expiry=10",
+            ),
             (HttpMethod::Get, "/v2/tournament/t1/owner/u1?limit=3"),
             (HttpMethod::Delete, "/v2/tournament/t1"),
         ];
