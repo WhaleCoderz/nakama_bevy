@@ -11,9 +11,10 @@ impl Client {
     ///
     /// The request carries every proto field: `name`, `properties`,
     /// `timestamp` and `external`. A `timestamp` of `None` is left out of the
-    /// body. What 3.42 then records as the event's time is not pinned: the
-    /// test server has no event handler, so no test can read it back, and
-    /// the 3.42 source was not at hand. The server does accept the event
+    /// body. From the 3.42 source (`server/api_event.go`), the
+    /// REST handler never reads or fills in the timestamp: a `None` reaches the
+    /// server's event handler, if one is registered, unset. It also checks
+    /// neither `name` nor `timestamp`; the server accepts the event
     /// (`event_is_accepted`). `properties` are user
     /// data and are sent as given.
     ///
