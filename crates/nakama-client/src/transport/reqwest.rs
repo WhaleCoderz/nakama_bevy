@@ -4,6 +4,7 @@ use super::{BoxFuture, HttpMethod, HttpRequest, HttpResponse, HttpTransport};
 use crate::Error;
 
 /// Production transport using `reqwest` with a preconfigured rustls config.
+/// It does not follow redirects: a 3xx reply is returned as the response.
 #[derive(Debug, Clone)]
 pub struct ReqwestTransport {
     client: reqwest::Client,
@@ -14,6 +15,7 @@ impl ReqwestTransport {
     pub fn new(tls: rustls::ClientConfig) -> Result<Self, Error> {
         let client = reqwest::Client::builder()
             .use_preconfigured_tls(tls)
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|e| Error::Transport(e.to_string()))?;
         Ok(Self { client })
@@ -125,5 +127,30 @@ mod tests {
         let req = request(HttpMethod::Get, url, Duration::from_secs(5));
         let err = transport().send(req).await.unwrap_err();
         assert!(matches!(err, Error::Transport(_)), "got {err:?}");
+    }
+
+    #[tokio::test]
+    async fn reqwest_transport_does_not_follow_redirects() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/from"))
+            .respond_with(
+                ResponseTemplate::new(301)
+                    .insert_header("Location", format!("{}/to", server.uri())),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(path("/to"))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(0)
+            .mount(&server)
+            .await;
+
+        let url = format!("{}/from", server.uri());
+        let req = request(HttpMethod::Post, url, Duration::from_secs(5));
+        let resp = transport().send(req).await.unwrap();
+
+        assert_eq!(resp.status, 301);
     }
 }

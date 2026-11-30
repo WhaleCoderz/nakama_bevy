@@ -98,6 +98,8 @@ impl std::fmt::Debug for HttpResponse {
 /// Sends HTTP requests. Implemented by [`ReqwestTransport`] and test fakes.
 pub trait HttpTransport: Send + Sync + 'static {
     /// Sends `request`. Only timeouts and transport failures are errors.
+    /// Implementations must not follow redirects: return a 3xx reply as the
+    /// response, like any other status.
     fn send(&self, request: HttpRequest) -> BoxFuture<Result<HttpResponse, Error>>;
 }
 

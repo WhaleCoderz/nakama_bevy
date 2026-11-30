@@ -7,14 +7,16 @@ use std::collections::HashMap;
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// The server replied with a non-2xx status.
+    /// The server replied with a non-2xx status. A 3xx is reported here too,
+    /// since redirects are not followed.
     #[error("server error {status} ({code:?}): {message}")]
     Api {
         /// HTTP status code.
         status: u16,
         /// gRPC status code reported by the server.
         code: GrpcCode,
-        /// Human-readable message reported by the server.
+        /// Human-readable message reported by the server or, for a 3xx, the
+        /// client's own note.
         message: String,
     },
     /// Connect, DNS, TLS or IO failure.

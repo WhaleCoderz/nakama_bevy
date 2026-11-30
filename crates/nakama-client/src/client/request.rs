@@ -222,10 +222,20 @@ struct ApiErrorBody {
     message: String,
 }
 
+/// The message of the [`Error::Api`] a 3xx reply becomes.
+const REDIRECT_NOT_FOLLOWED: &str = "the server answered with a redirect, which the client does not follow; check host, port and use_ssl";
+
 /// Maps a non-2xx response to [`Error::Api`]. A body that is not a gateway
 /// error becomes `GrpcCode::Unknown` with the raw body as the message.
 fn api_error(response: HttpResponse) -> Error {
     let status = response.status;
+    if (300..400).contains(&status) {
+        return Error::Api {
+            status,
+            code: GrpcCode::Unknown,
+            message: REDIRECT_NOT_FOLLOWED.to_owned(),
+        };
+    }
     match serde_json::from_slice::<ApiErrorBody>(&response.body) {
         Ok(body) => Error::Api {
             status,
@@ -252,6 +262,24 @@ mod tests {
             status,
             body: body.to_vec(),
         }
+    }
+
+    #[tokio::test]
+    async fn redirect_is_an_api_error() {
+        let fake = FakeHttpTransport::new(|_| raw_response(301, b""));
+        let client = client(&fake);
+
+        let result = call_unit(&client.inner, &routes::GET_ACCOUNT, &[], NO_BODY, Some("t")).await;
+
+        assert_eq!(
+            result,
+            Err(Error::Api {
+                status: 301,
+                code: GrpcCode::Unknown,
+                message: REDIRECT_NOT_FOLLOWED.to_owned(),
+            })
+        );
+        assert_eq!(fake.requests().len(), 1);
     }
 
     #[tokio::test]
