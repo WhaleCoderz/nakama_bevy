@@ -27,7 +27,8 @@ fn validate_fake(
 async fn fakestore_purchase_is_validated() {
     let client = client();
     let session = device_session(&client).await;
-    let sent = purchase(&unique("tx"), &unique("product"));
+    let mut sent = purchase(&unique("tx"), &unique("product"));
+    sent["meta"] = json!({"tags": ["a", "b"], "gift": true, "note": null});
 
     let response = client
         .validate_purchase(&session, "fakestore", fake_payload(sent.clone()), None)
@@ -44,7 +45,8 @@ async fn fakestore_purchase_is_validated() {
     assert!(!got.seen_before);
     let echoed: serde_json::Value = serde_json::from_str(&got.provider_response).unwrap();
     assert_eq!(echoed, sent);
-    assert_eq!(got.store, 0, "raw store value");
+    // The wire carries 100, the provider code; the client decodes it to 0.
+    assert_eq!(got.store, 0, "decoded store value");
     assert_eq!(got.store(), StoreProvider::AppleAppStore);
 }
 

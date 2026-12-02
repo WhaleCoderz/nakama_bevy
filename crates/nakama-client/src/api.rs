@@ -85,7 +85,10 @@ mod tests {
 
         assert!(!text.contains("SECRET"), "{text}");
         assert!(text.contains("<redacted>"), "{text}");
-        assert!(text.contains("gems") && text.contains("fakestore"), "{text}");
+        assert!(
+            text.contains("gems") && text.contains("fakestore"),
+            "{text}"
+        );
     }
 
     #[test]

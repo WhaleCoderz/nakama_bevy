@@ -33,3 +33,18 @@ docker compose -f tests/server/docker-compose.yml down -v
 The plugin is built against `nakama-common` v1.49.0; Nakama rejects plugins
 built against a different version, so keep `go.mod` and `NAKAMA_VERSION` in
 sync.
+
+## The `fakestore` IAP provider
+
+`iap.go` registers `fakestore`, a runtime IAP provider that trusts its payload,
+so tests exercise the generic purchase and subscription flow without a real
+store. Its code is `100`, outside the built-in `StoreProvider` values. Its
+validation error codes are `InvalidArgument` (3) and `Internal` (13).
+
+- Purchases (`/v2/iap/purchase/fakestore`) read `transaction_id` and
+  `product_id` from the payload. Both are required.
+- Subscriptions (`/v2/iap/subscription/fakestore`) read
+  `original_transaction_id` and `product_id`, both required, and
+  `expiry_seconds`, seconds from now (negative: already expired).
+- The raw response is the payload re-encoded as JSON. The environment is
+  sandbox. It handles notifications by returning no updates.
