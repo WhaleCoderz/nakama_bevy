@@ -2,7 +2,7 @@
 
 use super::Client;
 use super::purchase::ValidatePurchaseBody;
-use super::refresh::{bearer_call, bearer_call_at};
+use super::refresh::{bearer_call, bearer_call_at, rpc_call_at};
 use super::request::{NO_BODY, expand_path, path_segment};
 use crate::{Error, Session, api, routes};
 use serde::Serialize;
@@ -22,14 +22,33 @@ impl Client {
     ///
     /// Nakama answers with `provider` set to the provider's name. On the
     /// wire, `store` carries the provider's code (100 for the test server's
-    /// `fakestore`; Nakama 3.42 sends enums as numbers). The client decodes
+    /// `fakestore`; Nakama 3.42 sends enums as numbers; from the 3.42 source,
+    /// `server/core_subscription.go:630`:
+    /// `store: api.StoreProvider(provider.storeCode)`). The client decodes
     /// that unknown value to 0, which reads as `AppleAppStore`, so read
-    /// `provider`, not `store`, for a runtime provider.
+    /// `provider`, not `store`, for a runtime provider. `provider` is empty
+    /// for the built-in stores; a non-empty `provider` means `store` cannot
+    /// be trusted.
     ///
     /// `persist` is `None` to send no `persist` key (the server then stores
-    /// the subscription, as the live tests pin) or `Some(false)` to validate without storing the subscription. `provider`
-    /// must not contain `/` and must not be `.` or `..`: the call fails with
-    /// [`Error::InvalidArgument`] and sends no request.
+    /// the subscription, as the live tests pin) or `Some(false)` to validate
+    /// without storing the subscription. `provider` must not contain `/` and
+    /// must not be `.` or `..`: the call fails with [`Error::InvalidArgument`]
+    /// and sends no request.
+    ///
+    /// `payload` is a `google.protobuf.Struct`, so its numbers travel as
+    /// doubles: send 64-bit ids as strings.
+    ///
+    /// A runtime provider that answers with code 16 (`Unauthenticated`)
+    /// becomes a 401, which the client returns as it is: only Nakama's own
+    /// `Auth token invalid` 401 refreshes the session and resends the
+    /// payload once (`client/refresh.rs`), so a provider's rejection is
+    /// never validated twice.
+    ///
+    /// For a stored subscription, `provider_response` comes back as a JSON
+    /// string that holds the store's JSON, encoded twice (from the 3.42
+    /// source, `server/core_subscription.go:888`, `:896-897`). With `persist`
+    /// `Some(false)` it is the store's JSON as is.
     ///
     /// Pinned against Nakama 3.42 with the test server's `fakestore` provider
     /// (`tests/subscriptions.rs`):
@@ -50,6 +69,16 @@ impl Client {
     ///   `InvalidArgument` `Receipt cannot be empty.` Use
     ///   [`Client::validate_subscription_apple`] and
     ///   [`Client::validate_subscription_google`] for the built-in stores.
+    /// - A payload the provider rejects fails with the provider's own error:
+    ///   a `fakestore` payload without `original_transaction_id` gets 400
+    ///   `InvalidArgument` `fakestore: original_transaction_id is required`.
+    ///   The provider's own gRPC code and message pass through (from the 3.42
+    ///   source, `server/core_subscription.go:604-606`).
+    ///
+    /// From the 3.42 source (`server/core_subscription.go`), a provider that
+    /// returns no subscription gets `Invalid Receipt. No subscriptions found.`
+    /// (`:611`), and one that returns an empty original transaction id gets
+    /// `Invalid Receipt. Original transaction ID is required.` (`:620`).
     ///
     /// nakama-cpp has no counterpart. This mirrors nakama-dotnet's
     /// `ValidateSubscriptionAsync`.
@@ -71,15 +100,19 @@ impl Client {
         let body = ValidatePurchaseBody { payload, persist };
         self.run(move |inner| async move {
             let route = &routes::VALIDATE_SUBSCRIPTION;
-            bearer_call_at(&inner, route, &path?, &[], Some(&body), &session).await
+            rpc_call_at(&inner, route, &path?, Some(&body), &session).await
         })
     }
 
     /// Validates an Apple App Store subscription receipt.
     ///
-    /// `receipt` is the base64 receipt data. `persist` is `None` to send no
-    /// `persist` key or `Some(false)` to validate without storing. The
-    /// validated subscription is in `validated_subscription`.
+    /// `receipt` is the base64 receipt data or a StoreKit 2 JWS. `persist` is
+    /// `None` to send no `persist` key (the server default is `true`) or
+    /// `Some(false)` to validate without storing. The validated subscription
+    /// is in `validated_subscription`. For a stored subscription,
+    /// `provider_response` is a JSON string that holds the store's JSON,
+    /// encoded twice (from the 3.42 source, `server/core_subscription.go:888`,
+    /// `:896-897`); with `Some(false)` it is the store's JSON as is.
     ///
     /// Pinned against Nakama 3.42 (`tests/subscriptions.rs`), which has no
     /// Apple credentials:
@@ -91,8 +124,9 @@ impl Client {
     ///
     /// From the 3.42 source (`server/core_subscription.go`), a receipt that
     /// does not split into three parts on `.` takes the legacy path, which
-    /// checks the configuration and calls no store before it fails. A receipt
-    /// with exactly two dots takes the JWS path instead.
+    /// checks the configuration before it calls Apple; with a shared secret
+    /// configured, it calls Apple's `verifyReceipt`. A receipt with exactly
+    /// two dots takes the JWS path instead.
     ///
     /// nakama-cpp has no counterpart. This mirrors nakama-dotnet's
     /// `ValidateSubscriptionAppleAsync`.
@@ -114,8 +148,12 @@ impl Client {
     /// Validates a Google Play subscription receipt.
     ///
     /// `receipt` is the JSON-encoded Google receipt. `persist` is `None` to
-    /// send no `persist` key or `Some(false)` to validate without storing.
-    /// The validated subscription is in `validated_subscription`.
+    /// send no `persist` key (the server default is `true`) or `Some(false)`
+    /// to validate without storing. The validated subscription is in
+    /// `validated_subscription`. For a stored subscription,
+    /// `provider_response` is a JSON string that holds the store's JSON,
+    /// encoded twice (from the 3.42 source, `server/core_subscription.go:888`,
+    /// `:896-897`); with `Some(false)` it is the store's JSON as is.
     ///
     /// Pinned against Nakama 3.42 (`tests/subscriptions.rs`), which has no
     /// Google credentials: the configuration is checked before the receipt,
@@ -148,9 +186,15 @@ impl Client {
     /// other character is percent-encoded.
     ///
     /// On the wire, `store` carries the provider's code for a runtime provider
-    /// (100 for `fakestore`). The client decodes that unknown value to 0,
-    /// which reads as `AppleAppStore`, so read `provider`, not `store`, for a
-    /// runtime provider.
+    /// (100 for `fakestore`; from the 3.42 source,
+    /// `server/core_subscription.go:630`). The client decodes that unknown
+    /// value to 0, which reads as `AppleAppStore`, so read `provider`, not
+    /// `store`, for a runtime provider. `provider` is empty for the built-in
+    /// stores; a non-empty `provider` means `store` cannot be trusted.
+    ///
+    /// `provider_response` is a JSON string that holds the store's JSON,
+    /// encoded twice (from the 3.42 source, `server/core_subscription.go:888`,
+    /// `:896-897`).
     ///
     /// Pinned against Nakama 3.42 (`tests/subscriptions.rs`): a product the
     /// user has no stored subscription for, one validated with `persist`
@@ -178,13 +222,23 @@ impl Client {
 
     /// Lists the session user's stored subscriptions, page by page.
     ///
-    /// `limit` is `None` to send no `limit` key and `cursor` is `None` for the first page, or the `cursor` of the
-    /// previous [`api::SubscriptionList`] for the next one.
+    /// `limit` is `None` to send no `limit` key, which gives a page of 100
+    /// (from the 3.42 source, `server/api_subscription.go:222`). `cursor` is
+    /// `None` for the first page, or the `cursor` of the previous
+    /// [`api::SubscriptionList`] for the next one. `prev_cursor` is the
+    /// cursor to send to retrieve the previous page, if any (the proto's
+    /// words). A malformed cursor fails with 500 `Unknown`
+    /// `subscriptions list cursor invalid`, not a 400.
     ///
     /// On the wire, `store` carries the provider's code for a runtime provider
-    /// (100 for `fakestore`). The client decodes that unknown value to 0,
-    /// which reads as `AppleAppStore`, so read `provider`, not `store`, for a
-    /// runtime provider.
+    /// (100 for `fakestore`; from the 3.42 source,
+    /// `server/core_subscription.go:630`). The client decodes that unknown
+    /// value to 0, which reads as `AppleAppStore`, so read `provider`, not
+    /// `store`, for a runtime provider. `provider` is empty for the built-in
+    /// stores; a non-empty `provider` means `store` cannot be trusted. A page
+    /// can mix both kinds of row. Each row's `provider_response` is a JSON
+    /// string that holds the store's JSON, encoded twice (from the 3.42
+    /// source, `server/core_subscription.go:888`, `:896-897`).
     ///
     /// Pinned against Nakama 3.42 (`tests/subscriptions.rs`):
     /// - Expired subscriptions are listed, with `active` false.
@@ -224,7 +278,9 @@ impl Client {
 mod tests {
     use crate::Error;
     use crate::Session;
-    use crate::client::fixtures::{FAR_FUTURE, client, header, json_body};
+    use crate::client::fixtures::{
+        FAR_FUTURE, REFRESH_PATH, client, header, json_body, path, paths, refresh_response,
+    };
     use crate::testing::{FakeHttpTransport, fake_jwt, json_response};
     use crate::transport::HttpMethod;
     use serde_json::json;
@@ -401,5 +457,49 @@ mod tests {
         }
 
         assert!(fake.requests().is_empty());
+    }
+
+    #[tokio::test]
+    async fn validate_subscription_returns_a_provider_401_without_resending() {
+        let body = json!({"code": 16, "message": "fakestore: denied"});
+        let fake = FakeHttpTransport::new(move |_| json_response(401, body.clone()));
+
+        let err = client(&fake)
+            .validate_subscription(&session(), "fakestore", payload(), None)
+            .await
+            .unwrap_err();
+
+        assert!(matches!(err, Error::Api { status: 401, .. }), "{err:?}");
+        assert_eq!(fake.requests().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn validate_subscription_resends_once_after_the_server_rejects_the_token() {
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let fake = FakeHttpTransport::new(move |request| {
+            if path(request) == REFRESH_PATH {
+                return json_response(200, refresh_response());
+            }
+            let n = calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if n == 0 {
+                json_response(401, json!({"code": 16, "message": "Auth token invalid"}))
+            } else {
+                json_response(200, json!({}))
+            }
+        });
+
+        client(&fake)
+            .validate_subscription(&session(), "fakestore", payload(), None)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            paths(&fake),
+            [
+                "/v2/iap/subscription/fakestore",
+                REFRESH_PATH,
+                "/v2/iap/subscription/fakestore"
+            ]
+        );
     }
 }

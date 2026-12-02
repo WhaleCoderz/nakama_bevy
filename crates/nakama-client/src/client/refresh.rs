@@ -70,13 +70,17 @@ pub(crate) async fn bearer_call_at<B: Serialize, T: DeserializeOwned>(
     .await
 }
 
-/// Nakama's own 401 message for a bad or expired token on the RPC route
-/// (3.42 `server/api_rpc.go:37`).
+/// Nakama's own 401 message for a bad or expired token on a route that runs
+/// runtime code: the RPC route (3.42 `server/api_rpc.go:37`) and the generic
+/// IAP routes, which answer a bad token with the same text (3.42
+/// `server/api.go:472-477`).
 const RPC_TOKEN_REJECTED: &str = "Auth token invalid";
 
-/// Like [`bearer_call_at`], for RPC functions: a function can fail with
-/// `Unauthenticated` itself, which Nakama also sends as a 401, so only the
-/// server's own token rejection refreshes and resends.
+/// Like [`bearer_call_at`], for routes that run runtime code (RPC functions
+/// and the generic IAP routes, whose providers are registered by runtime
+/// code): that code can fail with `Unauthenticated` itself, which Nakama also
+/// sends as a 401, so only the server's own token rejection refreshes and
+/// resends.
 pub(crate) async fn rpc_call_at<B: Serialize, T: DeserializeOwned>(
     inner: &Inner,
     route: &Route,
