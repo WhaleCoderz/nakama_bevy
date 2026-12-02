@@ -390,3 +390,9 @@ pub async fn joined_tournament(
     client.join_tournament(session, &id).await.unwrap();
     id
 }
+
+/// A `Struct` from a JSON object, for the generic purchase and subscription
+/// payloads. Panics on anything but an object.
+pub fn fake_payload(pairs: serde_json::Value) -> pbjson_types::Struct {
+    serde_json::from_value(pairs).expect("a JSON object")
+}

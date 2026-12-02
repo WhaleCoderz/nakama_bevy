@@ -13,6 +13,7 @@ mod link;
 mod match_list;
 mod notification;
 mod party;
+mod purchase;
 mod query;
 mod refresh;
 mod request;

@@ -85,7 +85,7 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | UnlinkSteam | REST | unlinkSteam | `Client::unlink_steam` | `tests/link.rs::unlink_steam_rejects_invalid_token` | done |
 | UpdateAccount | REST | updateAccount | `Client::update_account` | `tests/account.rs::update_account_changes_display_name` | done |
 | UpdateGroup | REST | updateGroup | `Client::update_group` | `tests/groups.rs::update_one_field_keeps_the_rest` | done |
-| ValidatePurchase | REST | — |  |  | todo |
+| ValidatePurchase | REST | — | `Client::validate_purchase` | `tests/purchases.rs::fakestore_purchase_is_validated` | done |
 | ValidatePurchaseApple | REST | — |  |  | todo |
 | ValidatePurchaseFacebookInstant | REST | — |  |  | todo |
 | ValidatePurchaseGoogle | REST | — |  |  | todo |
