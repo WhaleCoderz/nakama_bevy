@@ -11,6 +11,7 @@ use crate::transport::upgrade_rejection;
 use crate::{Client, ClientConfig, Error, Session};
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 fn refreshes(paths: &[String]) -> usize {
     paths.iter().filter(|p| *p == REFRESH_PATH).count()
@@ -102,24 +103,30 @@ async fn connect_401_without_a_refresh_token_is_not_retried() {
 }
 
 /// Review Focus 3: a socket connect and a bearer call that both hold the same
-/// stale token, and both get a 401, refresh once between them.
+/// stale token both get a 401, and single-flight (`refresh_if_token_unchanged`)
+/// makes them refresh once between them. The HTTP fake's delay keeps the
+/// bearer call's request in flight while the socket refreshes, so both really
+/// send the stale token.
 #[tokio::test]
 async fn connect_and_bearer_call_401_on_the_same_token_refresh_once() {
     let session = session_expiring_in(3600, FAR_FUTURE);
     let stale = session.token();
+    let stale_header = format!("Bearer {stale}");
     let refresh_count = Arc::new(AtomicUsize::new(0));
-    let counted = Arc::clone(&refresh_count);
+    let stale_401s = Arc::new(AtomicUsize::new(0));
+    let (refreshes, rejected) = (Arc::clone(&refresh_count), Arc::clone(&stale_401s));
     let http = FakeHttpTransport::new(move |request| {
         if path(request) == REFRESH_PATH {
-            counted.fetch_add(1, Ordering::SeqCst);
+            refreshes.fetch_add(1, Ordering::SeqCst);
             return json_response(200, refresh_response());
         }
-        let sent = header(request, "Authorization").unwrap_or_default();
-        if sent == format!("Bearer {stale}") {
+        if header(request, "Authorization") == Some(stale_header.as_str()) {
+            rejected.fetch_add(1, Ordering::SeqCst);
             return json_response(401, json!({"code": 16, "message": "stale"}));
         }
         json_response(200, json!({"user": {"id": "user-1"}}))
-    });
+    })
+    .with_delay(Duration::from_millis(50));
     let client = Client::with_transport(ClientConfig::default(), http.clone());
     let fake = FakeSocketTransport::new(Protocol::Protobuf);
     let socket = client.create_socket_with_transport(SocketConfig::default(), fake.clone());
@@ -130,5 +137,20 @@ async fn connect_and_bearer_call_401_on_the_same_token_refresh_once() {
 
     assert_eq!(connected, Ok(()));
     assert_eq!(account.unwrap().user.unwrap().id, "user-1");
+    let connects = fake.connects();
+    assert_eq!(connects.len(), 2);
+    assert!(
+        connects[0].url.contains(&stale),
+        "first connect used the stale token"
+    );
+    assert!(
+        !connects[1].url.contains(&stale),
+        "retry used the stale token"
+    );
+    assert_eq!(
+        stale_401s.load(Ordering::SeqCst),
+        1,
+        "bearer call sent the stale token"
+    );
     assert_eq!(refresh_count.load(Ordering::SeqCst), 1);
 }
