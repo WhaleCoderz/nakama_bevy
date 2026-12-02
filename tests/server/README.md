@@ -46,5 +46,5 @@ validation error codes are `InvalidArgument` (3) and `Internal` (13).
 - Subscriptions (`/v2/iap/subscription/fakestore`) read
   `original_transaction_id` and `product_id`, both required, and
   `expiry_seconds`, seconds from now (negative: already expired).
-- The raw response is the payload re-encoded as JSON. The environment is
+- The raw response this provider returns is the payload re-encoded as JSON; this describes what `fakestore` returns, not what the client receives: a stored subscription comes back double-encoded (a JSON string that holds this JSON). The environment is
   sandbox. It handles notifications by returning no updates.

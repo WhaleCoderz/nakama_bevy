@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/heroiclabs/nakama-common/api"
@@ -93,4 +94,12 @@ func requiredString(payload map[string]any, key string) (string, error) {
 		return "", runtime.NewError("fakestore: "+key+" is required", codeInvalidArgument)
 	}
 	return value, nil
+}
+
+// registerFakestore registers the fake IAP provider with the server.
+func registerFakestore(initializer runtime.Initializer) error {
+	if err := initializer.RegisterIAPProvider(fakestore{}); err != nil {
+		return fmt.Errorf("register iap provider fakestore: %w", err)
+	}
+	return nil
 }

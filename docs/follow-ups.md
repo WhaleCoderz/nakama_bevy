@@ -32,16 +32,19 @@ Open items from the reviews of the phases so far, from phase 1 to phase 4b (frie
 - A runtime before-hook that rejects a bearer call with `Unauthenticated` produces a 401, which bearer calls answer with one refresh and resend. Decide whether to resend only after the server's own token rejection, as `rpc` does.
 - `tests/tournaments.rs` lists by fixed categories (0, 10, 20-22, 30, 50, 127) and `list_limits_and_cursor` assumes a fresh server: a manual rerun on the same server, or within the same second, can fail. Use a per-run category, or narrow by the run's ids.
 - `tests/tournaments.rs` and `tests/tournament_records.rs` duplicate the score, record, write and list helpers; move them to `tests/common`. `client/tournament.rs` is 574 lines, about 230 of them tests; move the tests to `client/tournament/tests.rs`, as `client/link/tests.rs` does.
-- `tests/server/main.go`: `InitModule` (71 lines) and `rpcCreateTournament` (55 lines) are over the 50-line function limit.
+- `tests/server/main.go`: `InitModule` (75 lines) and `rpcCreateTournament` (55 lines) are over the 50-line function limit.
 
 ## Phase 4b leftovers (purchases, subscriptions)
 
 - Draft the upstream issue for the maintainer to file: `ValidatedPurchase.store` and `ValidatedSubscription.store` are typed as the closed `StoreProvider` enum, which has 5 values, yet the field is documented to carry a runtime IAP provider's code (`proto/api/api.proto:1349` and `:1426`), and 3.42 emits codes up to the int16 range (v3.42.0 `server/iap_provider_registry.go:64-69`). Live, the test provider sends `"store":100`. A client with a closed enum loses the code; this client decodes it to 0, `APPLE_APP_STORE`. The client rustdoc already pins it and tells callers to read `provider`. Suggested fix: an `int32` field, or a separate `store_code`.
-- Consider a non-breaking accessor that exposes the raw store code of a validated purchase or subscription before 1.0.
+- Consider a non-breaking accessor that exposes the raw store code of a validated purchase or subscription before 1.0. It would also cover a subscription whose provider is no longer registered: it comes back with an empty `provider` and `store` 0, so it cannot be told apart from an App Store row (v3.42.0 `server/core_subscription.go:242`, `:762`).
 - Draft the upstream issue for the maintainer to file: the 3.42 `ListSubscriptions` error says `Invalid limit - limit must be between 1 and 1000.`, while the handler enforces 1-100 (v3.42.0 `server/api_subscription.go:224-225`). The client rustdoc already pins it.
-- Draft the upstream issue for the maintainer to file: `ListSubscriptions` returns `ErrSubscriptionsListInvalidCursor` without a gRPC status (v3.42.0 `server/api_subscription.go:230-233`, `server/core_subscription.go:47`), so a malformed cursor gets 500 `Unknown` `subscriptions list cursor invalid` instead of 400.
+- Draft the upstream issue for the maintainer to file: `ListSubscriptions` returns `ErrSubscriptionsListInvalidCursor` without a gRPC status (v3.42.0 `server/api_subscription.go:230-233`, `server/core_subscription.go:47`), so a malformed cursor gets 500 `Unknown` `subscriptions list cursor invalid` instead of 400. The client rustdoc already pins it.
 - Draft the upstream issue for the maintainer to file: stored subscriptions double-encode `raw_response` and `raw_notification`. `upsertSubscription` stores `to_jsonb(text)`, which is a JSON string (v3.42.0 `server/core_subscription.go:888`, `:896-897`), while purchases cast to `::jsonb` (v3.42.0 `server/core_purchase.go:1051`). As a result, `provider_response` differs between `persist` true and false, and an absent notification reads as `"\"{}\""`.
 - No live test exercises a store route's success path for Apple, Google, Huawei, Samsung or Facebook Instant. Such tests would show the decoded `validated_purchases`, `persist` and `seen_before`, and whether the server reads each store-specific body key. They need store sandbox credentials, which must never be committed. Today these routes are verified only by unit tests that pin the exact request bodies.
+
+- No test asserts the wire `"store":100`. A recording `HttpTransport` around `ReqwestTransport` (with `Client::with_transport`) could pin it.
+- Move the `client/purchase.rs` unit tests to `client/purchase/tests.rs` if the file passes about 450 lines, as `client/link/tests.rs` does.
 
 ## Phase 5 (mobile)
 

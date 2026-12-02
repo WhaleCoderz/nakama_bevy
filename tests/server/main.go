@@ -84,9 +84,8 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		return fmt.Errorf("register rpc stream_send: %w", err)
 	}
 
-	// fakestore — IAP provider that trusts its payload (see iap.go).
-	if err := initializer.RegisterIAPProvider(fakestore{}); err != nil {
-		return fmt.Errorf("register iap provider fakestore: %w", err)
+	if err := registerFakestore(initializer); err != nil {
+		return err
 	}
 
 	return nil
