@@ -19,6 +19,7 @@ mod refresh;
 mod request;
 mod rpc;
 mod storage;
+mod subscription;
 mod tournament;
 
 pub use auth::AuthOptions;

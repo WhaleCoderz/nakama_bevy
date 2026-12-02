@@ -33,7 +33,7 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | Event | REST | — | `Client::event` | `tests/event_and_matches.rs::event_is_accepted` | done |
 | GetAccount | REST | getAccount | `Client::get_account` | `tests/account.rs::get_account_has_device` | done |
 | GetMatchmakerStats | REST | — | `Client::get_matchmaker_stats` | `tests/event_and_matches.rs::matchmaker_stats_answer` | done |
-| GetSubscription | REST | — |  |  | todo |
+| GetSubscription | REST | — | `Client::get_subscription` | `tests/subscriptions.rs::fakestore_subscription_round_trip` | done |
 | GetUsers | REST | getUsers | `Client::get_users` | `tests/account.rs::get_users_by_id_and_username` | done |
 | Healthcheck | REST | — | `Client::healthcheck` | `tests/auth.rs::healthcheck_ok` | done |
 | ImportFacebookFriends | REST | importFacebookFriends | `Client::import_facebook_friends` | `tests/friends.rs::imports_reject_fake_tokens` | done |
@@ -63,7 +63,7 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | ListNotifications | REST | listNotifications | `Client::list_notifications` | `tests/notifications.rs::friend_request_leaves_a_stored_notification` | done |
 | ListParties | REST | — | `Client::list_parties` | `tests/realtime_party.rs::list_parties_finds_open_by_label_and_never_hidden`, `tests/realtime_party.rs::list_parties_limit_out_of_range_is_invalid`, `tests/realtime_party.rs::list_parties_cursor_pages_only_with_its_own_filters` | done |
 | ListStorageObjects | REST | listStorageObjects, listUsersStorageObjects | `Client::list_storage_objects` | `tests/storage.rs::list_pages_every_object_once` | done |
-| ListSubscriptions | REST | — |  |  | todo |
+| ListSubscriptions | REST | — | `Client::list_subscriptions` | `tests/subscriptions.rs::list_subscriptions_pages` | done |
 | ListTournamentRecords | REST | listTournamentRecords | `Client::list_tournament_records` | `tests/tournament_records.rs::owner_records_and_paging` | done |
 | ListTournamentRecordsAroundOwner | REST | listTournamentRecordsAroundOwner | `Client::list_tournament_records_around_owner` | `tests/tournament_records.rs::around_owner_lists_neighbours` | done |
 | ListTournaments | REST | listTournaments | `Client::list_tournaments` | `tests/tournaments.rs::list_filters_by_category_and_time` | done |
@@ -91,9 +91,9 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | ValidatePurchaseGoogle | REST | — | `Client::validate_purchase_google` | `tests/purchases.rs::store_purchases_need_credentials` | done |
 | ValidatePurchaseHuawei | REST | — | `Client::validate_purchase_huawei` | `tests/purchases.rs::store_purchases_need_credentials` | done |
 | ValidatePurchaseSamsung | REST | — | `Client::validate_purchase_samsung` | `tests/purchases.rs::store_purchases_need_their_inputs` | done |
-| ValidateSubscription | REST | — |  |  | todo |
-| ValidateSubscriptionApple | REST | — |  |  | todo |
-| ValidateSubscriptionGoogle | REST | — |  |  | todo |
+| ValidateSubscription | REST | — | `Client::validate_subscription` | `tests/subscriptions.rs::fakestore_subscription_round_trip` | done |
+| ValidateSubscriptionApple | REST | — | `Client::validate_subscription_apple` | `tests/subscriptions.rs::store_subscriptions_check_input_then_credentials` | done |
+| ValidateSubscriptionGoogle | REST | — | `Client::validate_subscription_google` | `tests/subscriptions.rs::store_subscriptions_check_input_then_credentials` | done |
 | WriteLeaderboardRecord | REST | writeLeaderboardRecord | `Client::write_leaderboard_record` | `tests/leaderboards.rs::operators_change_the_second_write` | done |
 | WriteStorageObjects | REST | writeStorageObjects | `Client::write_storage_objects` | `tests/storage.rs::write_then_read_round_trips` | done |
 | WriteTournamentRecord | REST | writeTournamentRecord | `Client::write_tournament_record` | `tests/tournament_records.rs::operators_change_the_second_write` | done |

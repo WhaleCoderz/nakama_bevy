@@ -6,23 +6,24 @@ use super::request::{expand_path, path_segment};
 use crate::routes::Route;
 use crate::{Error, Session, api, routes};
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde::ser::{SerializeMap, Serializer};
 use std::future::Future;
 
 /// The body of `POST /v2/iap/purchase/{provider}`. `provider` is in the path,
 /// not the body.
 #[derive(Serialize)]
-struct ValidatePurchaseBody {
-    payload: pbjson_types::Struct,
+pub(super) struct ValidatePurchaseBody {
+    pub(super) payload: pbjson_types::Struct,
     #[serde(skip_serializing_if = "Option::is_none")]
-    persist: Option<bool>,
+    pub(super) persist: Option<bool>,
 }
 
 /// The body of a store-specific validation: string fields, then `persist`
 /// when set. It has no `Debug` impl because the fields are receipts.
-struct StoreBody {
-    fields: Vec<(&'static str, String)>,
-    persist: Option<bool>,
+pub(super) struct StoreBody {
+    pub(super) fields: Vec<(&'static str, String)>,
+    pub(super) persist: Option<bool>,
 }
 
 impl Serialize for StoreBody {
@@ -39,13 +40,13 @@ impl Serialize for StoreBody {
 }
 
 impl Client {
-    fn validate_store(
+    pub(super) fn validate_store<T: DeserializeOwned + Send + 'static>(
         &self,
         session: &Session,
         route: &'static Route,
         fields: Vec<(&'static str, String)>,
         persist: Option<bool>,
-    ) -> impl Future<Output = Result<api::ValidatePurchaseResponse, Error>> + Send + use<> {
+    ) -> impl Future<Output = Result<T, Error>> + Send + use<T> {
         let session = session.clone();
         let body = StoreBody { fields, persist };
         self.run(move |inner| async move {
