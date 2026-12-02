@@ -65,6 +65,11 @@ async fn fakestore_subscription_round_trip() {
         .unwrap();
     assert_eq!(list.validated_subscriptions.len(), 1);
     assert_eq!(list.validated_subscriptions[0].product_id, product);
+    // A stored subscription's `provider_response` is a JSON string that
+    // holds the store's JSON (the provider returns the payload as JSON).
+    let outer: String = serde_json::from_str(&got.provider_response).unwrap();
+    let inner: serde_json::Value = serde_json::from_str(&outer).unwrap();
+    assert_eq!(inner["product_id"], sent["product_id"]);
 }
 
 #[tokio::test]
@@ -217,4 +222,33 @@ async fn generic_subscription_edges() {
     assert_api_error_message(apple, 400, invalid, "Receipt cannot be empty.");
     let get = client.get_subscription(&session, "").await;
     assert_api_error_message(get, 404, GrpcCode::NotFound, NOT_FOUND);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn fakestore_rejects_a_payload_without_original_transaction_id() {
+    let client = client();
+    let session = device_session(&client).await;
+    let sent = json!({"product_id": unique("product"), "expiry_seconds": 3600});
+
+    let got = client
+        .validate_subscription(&session, "fakestore", fake_payload(sent), None)
+        .await;
+
+    let message = "fakestore: original_transaction_id is required";
+    assert_api_error_message(got, 400, GrpcCode::InvalidArgument, message);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn malformed_list_cursor_is_an_unknown_error() {
+    let client = client();
+    let session = device_session(&client).await;
+
+    let list = client
+        .list_subscriptions(&session, None, Some("not-a-cursor"))
+        .await;
+
+    let message = "subscriptions list cursor invalid";
+    assert_api_error_message(list, 500, GrpcCode::Unknown, message);
 }
