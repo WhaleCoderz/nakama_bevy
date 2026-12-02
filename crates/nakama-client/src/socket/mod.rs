@@ -20,7 +20,7 @@ pub use config::{
 };
 pub use event::{DisconnectInfo, RealtimeEvent, close_code};
 
-use crate::client::{Inner, ensure_session_fresh};
+use crate::client::{Inner, with_bearer};
 use crate::realtime::{self, Envelope, envelope};
 use crate::runtime::Runtime;
 use crate::transport::{ConnectRequest, FrameSink, FrameStream, SocketTransport};
@@ -126,7 +126,13 @@ impl Socket {
     /// to their followers.
     ///
     /// With [`ClientConfig::auto_refresh`](crate::ClientConfig::auto_refresh)
-    /// on, an expiring session is refreshed first. Fails with
+    /// on, an expiring session is refreshed first. If Nakama still refuses
+    /// the upgrade with a 401 (clock skew, say), the session is refreshed and
+    /// the connect is tried once more; a second 401 is returned. There is no
+    /// retry when `auto_refresh` is off, when the session has no refresh
+    /// token, or right after the pre-connect refresh. Every refresh goes
+    /// through [`Client::session_refreshed`](crate::Client::session_refreshed).
+    /// Fails with
     /// [`Error::AlreadyConnected`] while the socket is connected or
     /// connecting. On success, [`RealtimeEvent::Connected`] is emitted before
     /// the future resolves.
@@ -151,7 +157,9 @@ impl Socket {
 
     /// Connects again with the session and `create_status` of the last
     /// [`connect`](Self::connect), refreshing the session first as `connect`
-    /// does. The session is the caller's handle, so its current token is used.
+    /// does, and refreshing and retrying once after a 401 (see
+    /// [`connect`](Self::connect)). The session is the caller's handle, so its
+    /// current token is used.
     ///
     /// Fails with [`Error::NotConnected`] if `connect` never ran, and with
     /// [`Error::AlreadyConnected`] while the socket is connected or connecting.
@@ -336,19 +344,30 @@ impl Attempt {
     }
 
     async fn run(mut self) -> Result<(), Error> {
-        ensure_session_fresh(&self.shared.client, &self.session).await?;
-        let config = &self.shared.config;
-        let request = ConnectRequest {
-            url: url::socket_url(
-                &self.shared.client.config,
-                &self.session.token(),
-                self.create_status,
-                config.protocol,
-            ),
-            tls: config.tls.clone(),
-            timeout: config.connect_timeout,
-        };
-        let conn = self.shared.transport.connect(request).await?;
+        let shared = Arc::clone(&self.shared);
+        let shared = &shared;
+        let create_status = self.create_status;
+        // The URL carries the token, so it is rebuilt for each try.
+        let conn = with_bearer(
+            &shared.client,
+            &self.session,
+            |_| true,
+            |data| async move {
+                let config = &shared.config;
+                let request = ConnectRequest {
+                    url: url::socket_url(
+                        &shared.client.config,
+                        &data.token,
+                        create_status,
+                        config.protocol,
+                    ),
+                    tls: config.tls.clone(),
+                    timeout: config.connect_timeout,
+                };
+                shared.transport.connect(request).await
+            },
+        )
+        .await?;
         self.open(conn);
         Ok(())
     }
@@ -388,6 +407,8 @@ impl Drop for Attempt {
     }
 }
 
+#[cfg(test)]
+mod connect_tests;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]

@@ -24,7 +24,7 @@ mod tournament;
 
 pub use auth::AuthOptions;
 pub use auth_social::{FacebookImport, GameCenterCredentials};
-pub(crate) use refresh::ensure_session_fresh;
+pub(crate) use refresh::with_bearer;
 pub use rpc::HttpKey;
 pub use storage::{StoragePermissionRead, StoragePermissionWrite};
 
