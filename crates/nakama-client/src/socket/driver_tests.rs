@@ -629,15 +629,31 @@ async fn stalled_write_ends_the_connection_with_a_transport_error() {
     assert!(h.fake.sent_frames().is_empty());
 }
 
-/// The queued write times out at 2 s, or the close frame gives up after 1 s.
+/// With nothing in flight, the close frame gives up after 1 s.
 #[tokio::test(start_paused = true)]
 async fn disconnect_with_a_stalled_writer_still_finishes() {
     let h = Harness::start_with_timeout(None, STALL_TIMEOUT).await;
     h.fake.stall_writes();
-    let (done, finished) = oneshot::channel();
+    let (done, mut finished) = oneshot::channel();
     assert!(h.commands.send(Command::Disconnect { done }).is_ok());
-    h.at(3_100).await;
-    assert_eq!(finished.await, Ok(()));
+    h.at(999).await;
+    assert!(finished.try_recv().is_err(), "finished before the bound");
+    h.at(1_001).await;
+    assert_eq!(finished.try_recv(), Ok(()));
+}
+
+/// A `Disconnect` queued behind a stalled write: the write times out at 2 s,
+/// the queue is rejected, and the connection ends with 4001, not 1000.
+#[tokio::test(start_paused = true)]
+async fn disconnect_queued_behind_a_stalled_write_finishes_with_4001() {
+    let mut h = Harness::start_with_timeout(None, STALL_TIMEOUT).await;
+    h.fake.stall_writes();
+    let _written = h.queue_match_data();
+    let (done, mut finished) = oneshot::channel();
+    assert!(h.commands.send(Command::Disconnect { done }).is_ok());
+    h.at(2_001).await;
+    assert_eq!(finished.try_recv(), Ok(()));
+    assert_eq!(h.disconnects(), [write_timeout()]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -648,7 +664,7 @@ async fn stalled_write_fails_pending_requests_with_disconnected() {
     h.fake.stall_writes();
     let written = h.queue_match_data();
     h.at(2_101).await;
+    assert_eq!(h.disconnects(), [write_timeout()]);
     assert_eq!(pending.await, Ok(Err(Error::Disconnected(write_timeout()))));
     assert_eq!(written.await, Ok(Err(Error::Disconnected(write_timeout()))));
-    assert_eq!(h.disconnects(), [write_timeout()]);
 }
