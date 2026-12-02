@@ -4,12 +4,22 @@
 mod common;
 
 use common::{assert_api_error_message, client, device_session, fake_payload, unique};
-use nakama_client::GrpcCode;
-use nakama_client::api::{StoreEnvironment, StoreProvider};
+use nakama_client::api::{StoreEnvironment, StoreProvider, ValidateIapPurchaseResponse};
+use nakama_client::{Client, Error, GrpcCode, Session};
 use serde_json::json;
+use std::future::Future;
 
 fn purchase(transaction: &str, product: &str) -> serde_json::Value {
     json!({"transaction_id": transaction, "product_id": product})
+}
+
+fn validate_fake(
+    client: &Client,
+    session: &Session,
+    sent: &serde_json::Value,
+    persist: Option<bool>,
+) -> impl Future<Output = Result<ValidateIapPurchaseResponse, Error>> + Send + use<> {
+    client.validate_purchase(session, "fakestore", fake_payload(sent.clone()), persist)
 }
 
 #[tokio::test]
@@ -34,7 +44,7 @@ async fn fakestore_purchase_is_validated() {
     assert!(!got.seen_before);
     let echoed: serde_json::Value = serde_json::from_str(&got.provider_response).unwrap();
     assert_eq!(echoed, sent);
-    println!("store decodes to {:?} ({})", got.store(), got.store);
+    assert_eq!(got.store, 0, "raw store value");
     assert_eq!(got.store(), StoreProvider::AppleAppStore);
 }
 
@@ -44,9 +54,7 @@ async fn fakestore_replay_is_seen() {
     let client = client();
     let session = device_session(&client).await;
     let sent = purchase(&unique("tx"), &unique("product"));
-    let validate = |persist| {
-        client.validate_purchase(&session, "fakestore", fake_payload(sent.clone()), persist)
-    };
+    let validate = |persist| validate_fake(&client, &session, &sent, persist);
 
     let first = validate(None).await.unwrap();
     let second = validate(None).await.unwrap();
@@ -54,9 +62,7 @@ async fn fakestore_replay_is_seen() {
     assert!(second.purchase[0].seen_before);
 
     let sent = purchase(&unique("tx"), &unique("product"));
-    let validate = |persist| {
-        client.validate_purchase(&session, "fakestore", fake_payload(sent.clone()), persist)
-    };
+    let validate = |persist| validate_fake(&client, &session, &sent, persist);
     let unsaved = validate(Some(false)).await.unwrap();
     let saved = validate(None).await.unwrap();
     assert!(!unsaved.purchase[0].seen_before);
@@ -130,4 +136,55 @@ async fn generic_provider_edges() {
         GrpcCode::InvalidArgument,
         "Receipt cannot be empty.",
     );
+}
+
+const FAKE: &str = "fake-input-not-a-real-receipt";
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn store_purchases_need_their_inputs() {
+    let client = client();
+    let session = device_session(&client).await;
+
+    let apple = client.validate_purchase_apple(&session, "", None).await;
+    let message = "Receipt cannot be empty.";
+    assert_api_error_message(apple, 400, GrpcCode::InvalidArgument, message);
+    let samsung = client.validate_purchase_samsung(&session, "", None).await;
+    let message = "Purchase ID cannot be empty.";
+    assert_api_error_message(samsung, 400, GrpcCode::InvalidArgument, message);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn store_purchases_need_credentials() {
+    let client = client();
+    let session = device_session(&client).await;
+    let failed = GrpcCode::FailedPrecondition;
+
+    // No `.` in the receipt, so the legacy path runs and no store is called.
+    let apple = client.validate_purchase_apple(&session, FAKE, None).await;
+    assert_api_error_message(apple, 400, failed, "Apple IAP is not configured.");
+    let google = client.validate_purchase_google(&session, FAKE, None).await;
+    assert_api_error_message(google, 400, failed, "Google IAP is not configured.");
+    let huawei = client.validate_purchase_huawei(&session, FAKE, FAKE, None);
+    assert_api_error_message(huawei.await, 400, failed, "Huawei IAP is not configured.");
+    let facebook = client.validate_purchase_facebook_instant(&session, FAKE, None);
+    let message = "Facebook Instant IAP is not configured.";
+    assert_api_error_message(facebook.await, 400, failed, message);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn store_credentials_are_checked_before_inputs() {
+    let client = client();
+    let session = device_session(&client).await;
+    let failed = GrpcCode::FailedPrecondition;
+
+    let google = client.validate_purchase_google(&session, "", None).await;
+    assert_api_error_message(google, 400, failed, "Google IAP is not configured.");
+    let huawei = client.validate_purchase_huawei(&session, "", "", None);
+    assert_api_error_message(huawei.await, 400, failed, "Huawei IAP is not configured.");
+    let facebook = client.validate_purchase_facebook_instant(&session, "", None);
+    let message = "Facebook Instant IAP is not configured.";
+    assert_api_error_message(facebook.await, 400, failed, message);
 }

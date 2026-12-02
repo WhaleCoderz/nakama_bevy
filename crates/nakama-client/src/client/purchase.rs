@@ -1,10 +1,12 @@
 //! Purchase validation (REST).
 
 use super::Client;
-use super::refresh::bearer_call_at;
+use super::refresh::{bearer_call, bearer_call_at};
 use super::request::{expand_path, path_segment};
+use crate::routes::Route;
 use crate::{Error, Session, api, routes};
 use serde::Serialize;
+use serde::ser::{SerializeMap, Serializer};
 use std::future::Future;
 
 /// The body of `POST /v2/iap/purchase/{provider}`. `provider` is in the path,
@@ -16,14 +18,47 @@ struct ValidatePurchaseBody {
     persist: Option<bool>,
 }
 
+/// The body of a store-specific validation: string fields, then `persist`
+/// when set. It has no `Debug` impl because the fields are receipts.
+struct StoreBody {
+    fields: Vec<(&'static str, String)>,
+    persist: Option<bool>,
+}
+
+impl Serialize for StoreBody {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        for (key, value) in &self.fields {
+            map.serialize_entry(key, value)?;
+        }
+        if let Some(persist) = self.persist {
+            map.serialize_entry("persist", &persist)?;
+        }
+        map.end()
+    }
+}
+
 impl Client {
+    fn validate_store(
+        &self,
+        session: &Session,
+        route: &'static Route,
+        fields: Vec<(&'static str, String)>,
+        persist: Option<bool>,
+    ) -> impl Future<Output = Result<api::ValidatePurchaseResponse, Error>> + Send + use<> {
+        let session = session.clone();
+        let body = StoreBody { fields, persist };
+        self.run(move |inner| async move {
+            bearer_call(&inner, route, &[], Some(&body), &session).await
+        })
+    }
+
     /// Validates a purchase with a provider registered on the server.
     ///
-    /// Nakama answers with `provider` set to the provider's name and `store`
-    /// set to the provider's code. The code is not a built-in store, and the
-    /// response decodes an unknown enum value to variant 0, so `store` reads
-    /// as `AppleAppStore` for a runtime provider. Read `provider`, not
-    /// `store`, to tell where a purchase came from.
+    /// Nakama answers with `provider` set to the provider's name. Its `store`
+    /// field decodes to 0, which reads as `AppleAppStore` (pinned live: the
+    /// raw value is 0), so read `provider`, not `store`, to tell where a
+    /// purchase came from.
     ///
     /// `persist` is `None` to send no `persist` key (the server default is
     /// `true`, from the 3.42 source, `server/api_purchase.go`) or `Some(false)`
@@ -78,16 +113,141 @@ impl Client {
             bearer_call_at(&inner, route, &path?, &[], Some(&body), &session).await
         })
     }
+
+    /// Validates an Apple App Store receipt.
+    ///
+    /// `receipt` is the base64 receipt data. `persist` is `None` to send no
+    /// `persist` key or `Some(false)` to validate without storing.
+    ///
+    /// Pinned against Nakama 3.42 (`tests/purchases.rs`), which has no Apple
+    /// credentials:
+    /// - An empty `receipt` fails before any configuration check: 400
+    ///   `InvalidArgument` `Receipt cannot be empty.`
+    /// - A receipt that does not split into three parts on `.` takes the legacy
+    ///   path and fails with 400 `FailedPrecondition` `Apple IAP is not
+    ///   configured.` No store is called. A receipt with exactly two dots takes
+    ///   the JWS path instead.
+    ///
+    /// The validated purchases are in `validated_purchases`.
+    /// nakama-cpp has no counterpart. This mirrors nakama-dotnet's
+    /// `ValidatePurchaseAppleAsync`.
+    pub fn validate_purchase_apple(
+        &self,
+        session: &Session,
+        receipt: &str,
+        persist: Option<bool>,
+    ) -> impl Future<Output = Result<api::ValidatePurchaseResponse, Error>> + Send + use<> {
+        let fields = vec![("receipt", receipt.to_owned())];
+        self.validate_store(session, &routes::VALIDATE_PURCHASE_APPLE, fields, persist)
+    }
+
+    /// Validates a Google Play purchase.
+    ///
+    /// `purchase` is the JSON-encoded Google purchase payload.
+    ///
+    /// Pinned against Nakama 3.42 (`tests/purchases.rs`), which has no Google
+    /// credentials: the configuration is checked before the input, so any
+    /// `purchase`, even an empty one, fails with 400 `FailedPrecondition`
+    /// `Google IAP is not configured.` From the 3.42 source
+    /// (`server/api_purchase.go`), a configured server then rejects an empty
+    /// `purchase` with `Purchase cannot be empty.`
+    /// nakama-cpp has no counterpart. This mirrors nakama-dotnet's
+    /// `ValidatePurchaseGoogleAsync`.
+    pub fn validate_purchase_google(
+        &self,
+        session: &Session,
+        purchase: &str,
+        persist: Option<bool>,
+    ) -> impl Future<Output = Result<api::ValidatePurchaseResponse, Error>> + Send + use<> {
+        let fields = vec![("purchase", purchase.to_owned())];
+        self.validate_store(session, &routes::VALIDATE_PURCHASE_GOOGLE, fields, persist)
+    }
+
+    /// Validates a Huawei AppGallery purchase.
+    ///
+    /// `purchase` is the JSON-encoded `InAppPurchaseData` and `signature` its
+    /// signature.
+    ///
+    /// Pinned against Nakama 3.42 (`tests/purchases.rs`), which has no Huawei
+    /// credentials: the configuration is checked first, so any input, even empty,
+    /// fails with 400 `FailedPrecondition` `Huawei IAP is not configured.` From
+    /// the 3.42 source (`server/api_purchase.go`), a configured server then
+    /// checks `Purchase cannot be empty.` and `Signature cannot be empty.`, in
+    /// that order.
+    /// nakama-cpp has no counterpart. This mirrors nakama-dotnet's
+    /// `ValidatePurchaseHuaweiAsync`.
+    pub fn validate_purchase_huawei(
+        &self,
+        session: &Session,
+        purchase: &str,
+        signature: &str,
+        persist: Option<bool>,
+    ) -> impl Future<Output = Result<api::ValidatePurchaseResponse, Error>> + Send + use<> {
+        let fields = vec![
+            ("purchase", purchase.to_owned()),
+            ("signature", signature.to_owned()),
+        ];
+        self.validate_store(session, &routes::VALIDATE_PURCHASE_HUAWEI, fields, persist)
+    }
+
+    /// Validates a Samsung Galaxy Store purchase.
+    ///
+    /// `purchase_id` is the id from the Samsung IAP SDK `PurchaseVo`.
+    ///
+    /// Pinned against Nakama 3.42 (`tests/purchases.rs`): an empty `purchase_id`
+    /// fails with 400 `InvalidArgument` `Purchase ID cannot be empty.` Nothing
+    /// else is pinned live. From the 3.42 source (`server/core_purchase.go`),
+    /// Samsung has no configuration check, so any non-empty `purchase_id` makes
+    /// the server call Samsung.
+    /// nakama-cpp has no counterpart. This mirrors nakama-dotnet's
+    /// `ValidatePurchaseSamsungAsync`.
+    pub fn validate_purchase_samsung(
+        &self,
+        session: &Session,
+        purchase_id: &str,
+        persist: Option<bool>,
+    ) -> impl Future<Output = Result<api::ValidatePurchaseResponse, Error>> + Send + use<> {
+        let fields = vec![("purchase_id", purchase_id.to_owned())];
+        self.validate_store(session, &routes::VALIDATE_PURCHASE_SAMSUNG, fields, persist)
+    }
+
+    /// Validates a Facebook Instant Games purchase.
+    ///
+    /// `signed_request` is the base64 `signedRequest` receipt payload.
+    ///
+    /// Pinned against Nakama 3.42 (`tests/purchases.rs`), which has no Facebook
+    /// Instant credentials: the configuration is checked before the input, so
+    /// any `signed_request`, even an empty one, fails with 400
+    /// `FailedPrecondition` `Facebook Instant IAP is not configured.` From the
+    /// 3.42 source (`server/api_purchase.go`), a configured server then rejects
+    /// an empty one with `SignedRequest cannot be empty.`
+    /// nakama-cpp has no counterpart. This mirrors nakama-dotnet's
+    /// `ValidatePurchaseFacebookInstantAsync`.
+    pub fn validate_purchase_facebook_instant(
+        &self,
+        session: &Session,
+        signed_request: &str,
+        persist: Option<bool>,
+    ) -> impl Future<Output = Result<api::ValidatePurchaseResponse, Error>> + Send + use<> {
+        let fields = vec![("signed_request", signed_request.to_owned())];
+        let route = &routes::VALIDATE_PURCHASE_FACEBOOK_INSTANT;
+        self.validate_store(session, route, fields, persist)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use crate::Error;
     use crate::Session;
+    use crate::api;
     use crate::client::fixtures::{FAR_FUTURE, client, header, json_body};
     use crate::testing::{FakeHttpTransport, fake_jwt, json_response};
     use crate::transport::HttpMethod;
     use serde_json::json;
+
+    type StoreCall = std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<api::ValidatePurchaseResponse, Error>> + Send>,
+    >;
 
     fn session() -> Session {
         let token = fake_jwt("user-1", "bob", FAR_FUTURE, &[]);
@@ -143,6 +303,103 @@ mod tests {
         assert_eq!(
             json_body(&fake.requests()[0]),
             json!({"payload": {"transaction_id": "t1"}, "persist": false})
+        );
+    }
+
+    async fn call_store(
+        path: &str,
+        call: impl FnOnce(&crate::Client, &Session) -> StoreCall,
+    ) -> (crate::transport::HttpRequest, api::ValidatePurchaseResponse) {
+        let fake = FakeHttpTransport::new(|_| json_response(200, json!({})));
+        let session = session();
+        let response = call(&client(&fake), &session).await.unwrap();
+        let request = fake.requests().remove(0);
+        assert_eq!(request.method, HttpMethod::Post);
+        assert!(request.url.ends_with(path), "{}", request.url);
+        assert_eq!(
+            header(&request, "Authorization"),
+            Some(format!("Bearer {}", session.token()).as_str())
+        );
+        (request, response)
+    }
+
+    #[tokio::test]
+    async fn validate_purchase_apple_posts_the_receipt() {
+        let (request, _) = call_store("/v2/iap/purchase/apple", |c, s| {
+            Box::pin(c.validate_purchase_apple(s, "r1", None))
+        })
+        .await;
+        assert_eq!(json_body(&request), json!({"receipt": "r1"}));
+    }
+
+    #[tokio::test]
+    async fn apple_receipt_is_sent_escaped() {
+        let receipt = "olá \"r\"\\\n";
+        let (request, _) = call_store("/v2/iap/purchase/apple", |c, s| {
+            Box::pin(c.validate_purchase_apple(s, receipt, None))
+        })
+        .await;
+        assert_eq!(json_body(&request)["receipt"], receipt);
+    }
+
+    #[tokio::test]
+    async fn validate_purchase_google_posts_the_purchase() {
+        let (request, _) = call_store("/v2/iap/purchase/google", |c, s| {
+            Box::pin(c.validate_purchase_google(s, "{\"a\":1}", Some(true)))
+        })
+        .await;
+        assert_eq!(
+            json_body(&request),
+            json!({"purchase": "{\"a\":1}", "persist": true})
+        );
+    }
+
+    #[tokio::test]
+    async fn validate_purchase_huawei_posts_purchase_and_signature() {
+        let (request, _) = call_store("/v2/iap/purchase/huawei", |c, s| {
+            Box::pin(c.validate_purchase_huawei(s, "p", "sig", Some(false)))
+        })
+        .await;
+        assert_eq!(
+            json_body(&request),
+            json!({"purchase": "p", "signature": "sig", "persist": false})
+        );
+    }
+
+    #[tokio::test]
+    async fn validate_purchase_samsung_posts_the_purchase_id() {
+        let (request, _) = call_store("/v2/iap/purchase/samsung", |c, s| {
+            Box::pin(c.validate_purchase_samsung(s, "id1", None))
+        })
+        .await;
+        assert_eq!(json_body(&request), json!({"purchase_id": "id1"}));
+    }
+
+    #[tokio::test]
+    async fn validate_purchase_facebook_instant_posts_the_signed_request() {
+        let (request, _) = call_store("/v2/iap/purchase/facebookinstant", |c, s| {
+            Box::pin(c.validate_purchase_facebook_instant(s, "sr", None))
+        })
+        .await;
+        assert_eq!(json_body(&request), json!({"signed_request": "sr"}));
+    }
+
+    #[tokio::test]
+    async fn store_validation_decodes_validated_purchases() {
+        let reply = json!({"validated_purchases": [
+            {"transaction_id": "t", "store": "GOOGLE_PLAY_STORE"}
+        ]});
+        let fake = FakeHttpTransport::new(move |_| json_response(200, reply.clone()));
+
+        let response = client(&fake)
+            .validate_purchase_google(&session(), "p", None)
+            .await
+            .unwrap();
+
+        assert_eq!(response.validated_purchases[0].transaction_id, "t");
+        assert_eq!(
+            response.validated_purchases[0].store,
+            api::StoreProvider::GooglePlayStore as i32
         );
     }
 

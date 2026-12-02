@@ -86,11 +86,11 @@ One row per REST endpoint in Nakama 3.42's `apigrpc.swagger.json` (90) and per f
 | UpdateAccount | REST | updateAccount | `Client::update_account` | `tests/account.rs::update_account_changes_display_name` | done |
 | UpdateGroup | REST | updateGroup | `Client::update_group` | `tests/groups.rs::update_one_field_keeps_the_rest` | done |
 | ValidatePurchase | REST | — | `Client::validate_purchase` | `tests/purchases.rs::fakestore_purchase_is_validated` | done |
-| ValidatePurchaseApple | REST | — |  |  | todo |
-| ValidatePurchaseFacebookInstant | REST | — |  |  | todo |
-| ValidatePurchaseGoogle | REST | — |  |  | todo |
-| ValidatePurchaseHuawei | REST | — |  |  | todo |
-| ValidatePurchaseSamsung | REST | — |  |  | todo |
+| ValidatePurchaseApple | REST | — | `Client::validate_purchase_apple` | `tests/purchases.rs::store_purchases_need_credentials` | done |
+| ValidatePurchaseFacebookInstant | REST | — | `Client::validate_purchase_facebook_instant` | `tests/purchases.rs::store_purchases_need_credentials` | done |
+| ValidatePurchaseGoogle | REST | — | `Client::validate_purchase_google` | `tests/purchases.rs::store_purchases_need_credentials` | done |
+| ValidatePurchaseHuawei | REST | — | `Client::validate_purchase_huawei` | `tests/purchases.rs::store_purchases_need_credentials` | done |
+| ValidatePurchaseSamsung | REST | — | `Client::validate_purchase_samsung` | `tests/purchases.rs::store_purchases_need_their_inputs` | done |
 | ValidateSubscription | REST | — |  |  | todo |
 | ValidateSubscriptionApple | REST | — |  |  | todo |
 | ValidateSubscriptionGoogle | REST | — |  |  | todo |
