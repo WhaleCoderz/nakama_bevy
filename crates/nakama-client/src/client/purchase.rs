@@ -55,10 +55,15 @@ impl Client {
 
     /// Validates a purchase with a provider registered on the server.
     ///
-    /// Nakama answers with `provider` set to the provider's name. Its `store`
-    /// field decodes to 0, which reads as `AppleAppStore` (pinned live: the
-    /// raw value is 0), so read `provider`, not `store`, to tell where a
-    /// purchase came from.
+    /// Nakama answers with `provider` set to the provider's name. On the
+    /// wire, `store` carries the provider's code (100 for the test server's
+    /// `fakestore`; Nakama 3.42 sends enums as numbers). The client decodes
+    /// that unknown value to 0, which reads as `AppleAppStore`, so read
+    /// `provider`, not `store`, for a runtime provider.
+    ///
+    /// A runtime provider that answers with code 16 (`Unauthenticated`)
+    /// becomes a 401, and the client then refreshes the session and resends
+    /// the payload once (`client/refresh.rs`).
     ///
     /// `persist` is `None` to send no `persist` key (the server default is
     /// `true`, from the 3.42 source, `server/api_purchase.go`) or `Some(false)`
@@ -122,15 +127,15 @@ impl Client {
     /// Pinned against Nakama 3.42 (`tests/purchases.rs`), which has no Apple
     /// credentials:
     /// - An empty `receipt` fails with 400 `InvalidArgument`
-    ///   `Receipt cannot be empty.`
+    ///   `Receipt cannot be empty.` The check is in `server/api_purchase.go`
+    ///   and runs before any configuration check.
     /// - A receipt with no `.` fails with 400 `FailedPrecondition`
     ///   `Apple IAP is not configured.`
     ///
     /// From the 3.42 source (`server/core_purchase.go`), a receipt that does
     /// not split into three parts on `.` takes the legacy path, which checks
     /// the configuration and calls no store before it fails. A receipt with
-    /// exactly two dots takes the JWS path instead. The empty-receipt check
-    /// runs before any configuration check.
+    /// exactly two dots takes the JWS path instead.
     ///
     /// The validated purchases are in `validated_purchases`.
     /// nakama-cpp has no counterpart. This mirrors nakama-dotnet's
