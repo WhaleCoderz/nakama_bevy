@@ -80,6 +80,8 @@ pub fn run() -> Result<()> {
             // `src/api.rs` hand-writes their `Debug` to redact them.
             ".nakama.api.ValidatedPurchase",
             ".nakama.api.ValidatedSubscription",
+            // Its cursors embed the original transaction id.
+            ".nakama.api.SubscriptionList",
         ])
         .out_dir(&out)
         .compile_fds(fds.clone())?;

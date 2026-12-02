@@ -1940,6 +1940,7 @@ pub struct PurchaseList {
 }
 /// A list of validated subscriptions stored by Nakama.
 #[derive(Clone, PartialEq, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct SubscriptionList {
     /// Stored validated subscriptions.
     #[prost(message, repeated, tag = "1")]

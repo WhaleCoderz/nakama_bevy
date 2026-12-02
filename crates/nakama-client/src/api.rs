@@ -13,14 +13,16 @@ include!("generated/nakama.api.serde.rs");
 
 pub use crate::client::{StoragePermissionRead, StoragePermissionWrite};
 
-/// Hand-written `Debug` for the messages that carry a store purchase token
-/// or a raw store reply. Codegen skips their derived `Debug`
-/// (`xtask/src/codegen.rs`). The sensitive fields print as `<redacted>`;
-/// every other field stays visible, as derived.
+/// Hand-written `Debug` for the messages that carry a store purchase token,
+/// a raw store reply or a cursor that embeds a transaction id. Codegen skips
+/// their derived `Debug` (`xtask/src/codegen.rs`). The sensitive fields print
+/// as `<redacted>`; every other field stays visible. `store` and
+/// `environment` print as raw `i32` on purpose: `store()` would show
+/// `AppleAppStore` for a runtime provider's code, 100.
 mod redacted {
     #![warn(clippy::all)]
 
-    use super::{ValidatedPurchase, ValidatedSubscription};
+    use super::{SubscriptionList, ValidatedPurchase, ValidatedSubscription};
     use std::fmt;
 
     impl fmt::Debug for ValidatedPurchase {
@@ -39,6 +41,26 @@ mod redacted {
                 .field("environment", &self.environment)
                 .field("seen_before", &self.seen_before)
                 .field("provider", &self.provider)
+                .finish()
+        }
+    }
+
+    /// Prints a cursor as `""` when empty (no more pages) and `<redacted>`
+    /// otherwise: the cursor embeds the original transaction id.
+    fn cursor(cursor: &str) -> fmt::Arguments<'_> {
+        if cursor.is_empty() {
+            format_args!("\"\"")
+        } else {
+            format_args!("<redacted>")
+        }
+    }
+
+    impl fmt::Debug for SubscriptionList {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.debug_struct("SubscriptionList")
+                .field("validated_subscriptions", &self.validated_subscriptions)
+                .field("cursor", &cursor(&self.cursor))
+                .field("prev_cursor", &cursor(&self.prev_cursor))
                 .finish()
         }
     }
@@ -107,6 +129,30 @@ mod tests {
         assert!(!text.contains("SECRET"), "{text}");
         assert!(text.contains("<redacted>"), "{text}");
         assert!(text.contains("pro") && text.contains("true"), "{text}");
+    }
+
+    #[test]
+    fn subscription_list_debug_redacts_cursors() {
+        let list = SubscriptionList {
+            validated_subscriptions: vec![ValidatedSubscription {
+                original_transaction_id: "SECRET-ORIGINAL".to_owned(),
+                ..ValidatedSubscription::default()
+            }],
+            cursor: "SECRET-CURSOR".to_owned(),
+            prev_cursor: "SECRET-PREV".to_owned(),
+        };
+        let last_page = SubscriptionList {
+            cursor: String::new(),
+            ..list.clone()
+        };
+
+        let text = format!("{list:?}");
+        let last = format!("{last_page:?}");
+
+        assert!(!text.contains("SECRET"), "{text}");
+        assert!(text.contains("<redacted>"), "{text}");
+        assert!(last.contains(r#"cursor: """#), "{last}");
+        assert!(!last.contains("SECRET-CURSOR"), "{last}");
     }
 
     #[test]
