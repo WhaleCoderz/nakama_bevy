@@ -121,12 +121,16 @@ impl Client {
     ///
     /// Pinned against Nakama 3.42 (`tests/purchases.rs`), which has no Apple
     /// credentials:
-    /// - An empty `receipt` fails before any configuration check: 400
-    ///   `InvalidArgument` `Receipt cannot be empty.`
-    /// - A receipt that does not split into three parts on `.` takes the legacy
-    ///   path and fails with 400 `FailedPrecondition` `Apple IAP is not
-    ///   configured.` No store is called. A receipt with exactly two dots takes
-    ///   the JWS path instead.
+    /// - An empty `receipt` fails with 400 `InvalidArgument`
+    ///   `Receipt cannot be empty.`
+    /// - A receipt with no `.` fails with 400 `FailedPrecondition`
+    ///   `Apple IAP is not configured.`
+    ///
+    /// From the 3.42 source (`server/core_purchase.go`), a receipt that does
+    /// not split into three parts on `.` takes the legacy path, which checks
+    /// the configuration and calls no store before it fails. A receipt with
+    /// exactly two dots takes the JWS path instead. The empty-receipt check
+    /// runs before any configuration check.
     ///
     /// The validated purchases are in `validated_purchases`.
     /// nakama-cpp has no counterpart. This mirrors nakama-dotnet's
