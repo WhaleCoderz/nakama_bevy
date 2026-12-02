@@ -52,6 +52,13 @@ pub struct SocketConfig {
     pub heartbeat_interval: Option<Duration>,
     /// Time to wait for a reply to a request. Defaults to
     /// [`DEFAULT_REQUEST_TIMEOUT`] (15 s).
+    ///
+    /// The timeout also bounds each frame write. A write that runs out of
+    /// time, as when the peer stopped reading, closes the socket with
+    /// [`close_code::TRANSPORT_ERROR`](crate::socket::close_code::TRANSPORT_ERROR)
+    /// (4001), emits
+    /// [`RealtimeEvent::Disconnected`](crate::socket::RealtimeEvent::Disconnected)
+    /// and sends no close frame.
     pub request_timeout: Duration,
     /// Time to wait for the connection to open. Defaults to
     /// [`DEFAULT_CONNECT_TIMEOUT`] (10 s).

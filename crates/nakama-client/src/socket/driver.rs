@@ -24,6 +24,9 @@ type Reply = oneshot::Sender<Result<Envelope, Error>>;
 /// peer that stopped reading must not hold up the end of the connection.
 const CLOSE_ACK_TIMEOUT: Duration = Duration::from_secs(1);
 
+/// The reason of the disconnect when a frame write runs out of time.
+pub(super) const WRITE_TIMEOUT_REASON: &str = "socket write timed out";
+
 /// What a socket handle asks the driver to do.
 pub(crate) enum Command {
     /// Sends `message` under `cid`; `reply` gets the envelope that answers it.
@@ -249,12 +252,19 @@ impl Driver {
     }
 
     async fn write(&mut self, frame: Frame) -> ControlFlow<DisconnectInfo> {
-        match self.sink.send(frame).await {
-            Ok(()) => {
+        // A peer that stopped reading stalls the write; the request timeout
+        // bounds it, and the stalled sink gets no close frame.
+        match tokio::time::timeout(self.ctx.request_timeout, self.sink.send(frame)).await {
+            Ok(Ok(())) => {
                 self.heartbeat.sent();
                 ControlFlow::Continue(())
             }
-            Err(error) => ControlFlow::Break(transport_error(&error)),
+            Ok(Err(error)) => ControlFlow::Break(transport_error(&error)),
+            Err(_) => ControlFlow::Break(DisconnectInfo {
+                code: close_code::TRANSPORT_ERROR,
+                reason: WRITE_TIMEOUT_REASON.into(),
+                remote: false,
+            }),
         }
     }
 
@@ -285,8 +295,9 @@ impl Driver {
             code: info.code,
             reason: info.reason.clone(),
         };
-        // The connection ends either way; a failed write changes nothing.
-        let _ = self.sink.send(frame).await;
+        // The connection ends either way; a failed or late write changes
+        // nothing.
+        let _ = tokio::time::timeout(CLOSE_ACK_TIMEOUT, self.sink.send(frame)).await;
         ControlFlow::Break(info)
     }
 

@@ -166,6 +166,7 @@ struct SocketState {
     fail_next: Option<Error>,
     delay_next: Option<Duration>,
     server: Option<FrameSender>,
+    stall_writes: bool,
 }
 
 /// An in-memory [`SocketTransport`] for tests of the realtime socket.
@@ -264,6 +265,13 @@ impl FakeSocketTransport {
         self.state().delay_next = Some(delay);
     }
 
+    /// From now on the client's write half never becomes ready: a write
+    /// waits forever, as when the peer stopped reading and the buffers are
+    /// full.
+    pub fn stall_writes(&self) {
+        self.state().stall_writes = true;
+    }
+
     /// Connect requests received so far, in order.
     pub fn connects(&self) -> Vec<ConnectRequest> {
         self.state().connects.clone()
@@ -284,6 +292,10 @@ impl futures_sink::Sink<Frame> for FakeSink {
     type Error = Error;
 
     fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Error>> {
+        if self.0.state().stall_writes {
+            // No waker is kept, on purpose: nothing will ever wake it.
+            return Poll::Pending;
+        }
         Poll::Ready(Ok(()))
     }
 
