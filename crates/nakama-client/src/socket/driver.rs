@@ -121,6 +121,9 @@ struct Driver {
 
 impl Driver {
     fn on_frame(&mut self, frame: Option<Result<Frame, Error>>) -> ControlFlow<DisconnectInfo> {
+        if matches!(frame, Some(Ok(_))) {
+            self.heartbeat.received();
+        }
         match frame {
             Some(Ok(Frame::Close { code, reason })) => ControlFlow::Break(DisconnectInfo {
                 code,

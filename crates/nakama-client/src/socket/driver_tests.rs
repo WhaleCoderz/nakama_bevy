@@ -2,7 +2,7 @@
 //! test's own runtime under a paused clock (ruling R8).
 
 use super::*;
-use crate::realtime::{Match, MatchCreate, MatchDataSend, Ping, Pong};
+use crate::realtime::{Match, MatchCreate, MatchData, MatchDataSend, Ping, Pong};
 use crate::testing::FakeSocketTransport;
 use crate::transport::{ConnectRequest, SocketTransport};
 use futures_util::{sink, stream};
@@ -169,6 +169,16 @@ impl Harness {
         assert_eq!(self.queue_match_data().await, Ok(Ok(())));
     }
 
+    /// The fake server pushes a match-data envelope, and the driver reads it.
+    async fn push_match_data(&self) {
+        let message = envelope::Message::MatchData(MatchData::default());
+        self.fake.push(Envelope {
+            cid: String::new(),
+            message: Some(message),
+        });
+        tokio::task::yield_now().await;
+    }
+
     /// Queues a send with no `cid` without waiting; the receiver gets the
     /// result of the write.
     fn queue_match_data(&self) -> oneshot::Receiver<Result<(), Error>> {
@@ -256,12 +266,53 @@ async fn recent_send_postpones_the_ping() {
     let h = Harness::start(Some(INTERVAL)).await;
     h.at(4_000).await;
     h.send_match_data().await;
+    h.push_match_data().await;
     h.at(5_001).await;
     assert_eq!(h.pings(), 0);
     h.at(8_999).await;
     assert_eq!(h.pings(), 0);
     h.at(9_001).await;
     assert_eq!(h.pings(), 1);
+}
+
+/// Streaming sends without any reply must still ping: a connection that
+/// accepts writes but never answers is dead. The last send is at 9 000 ms
+/// because the connection fails at 10 000 ms.
+#[tokio::test(start_paused = true)]
+async fn streaming_sends_without_replies_still_ping() {
+    let mut h = Harness::start(Some(INTERVAL)).await;
+    for millis in (0..=9_000).step_by(1_000) {
+        h.at(millis).await;
+        h.send_match_data().await;
+    }
+    h.at(5_100).await;
+    assert_eq!(h.pings(), 1);
+    h.at(10_100).await;
+    h.assert_heartbeat_failure();
+}
+
+#[tokio::test(start_paused = true)]
+async fn receiving_without_sending_still_pings() {
+    let h = Harness::start(Some(INTERVAL)).await;
+    for millis in (1_000..=5_000).step_by(1_000) {
+        h.at(millis).await;
+        h.push_match_data().await;
+    }
+    h.at(5_100).await;
+    assert_eq!(h.pings(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_way_traffic_without_pings_stays_quiet() {
+    let mut h = Harness::start(Some(INTERVAL)).await;
+    for millis in (1_000..=20_000).step_by(1_000) {
+        h.at(millis).await;
+        h.send_match_data().await;
+        h.push_match_data().await;
+    }
+    assert_eq!(h.pings(), 0);
+    assert!(h.disconnects().is_empty());
+    assert!(!h.driver.is_finished());
 }
 
 #[tokio::test(start_paused = true)]
