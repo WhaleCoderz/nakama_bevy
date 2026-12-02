@@ -76,6 +76,10 @@ pub fn run() -> Result<()> {
         .skip_debug([
             ".nakama.realtime.MatchmakerMatched",
             ".nakama.realtime.MatchJoin",
+            // These carry store purchase tokens and raw store replies;
+            // `src/api.rs` hand-writes their `Debug` to redact them.
+            ".nakama.api.ValidatedPurchase",
+            ".nakama.api.ValidatedSubscription",
         ])
         .out_dir(&out)
         .compile_fds(fds.clone())?;

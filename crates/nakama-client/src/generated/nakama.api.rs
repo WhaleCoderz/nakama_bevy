@@ -1814,6 +1814,7 @@ pub struct ValidateIapSubscriptionRequest {
 }
 /// Validated Purchase stored by Nakama.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct ValidatedPurchase {
     /// Purchase User ID.
     #[prost(string, tag = "1")]
@@ -1879,6 +1880,7 @@ pub struct ValidateIapSubscriptionResponse {
     pub subscription: ::core::option::Option<ValidatedSubscription>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct ValidatedSubscription {
     /// Subscription User ID.
     #[prost(string, tag = "1")]
