@@ -83,7 +83,7 @@ chapter describes its fields.
 
 # Log in
 
-Every client method returns a future. Hand it to
+Every request method returns a future. Hand it to
 [`spawn_nakama_task`](crate::NakamaCommandsExt::spawn_nakama_task), which polls it off the main
 thread and returns the entity of the task. Observe [`NakamaTaskDone`] on that entity to get the
 result:

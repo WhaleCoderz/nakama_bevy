@@ -55,9 +55,11 @@ cargo run -p bevy_nakama --example login
 
 ## Compatibility
 
-| bevy_nakama | nakama-client | Bevy | Nakama server | Android (min API) | iOS (min) |
-|-------------|---------------|------|---------------|-------------------|-----------|
-| 0.1         | 0.1           | 0.20 | 3.42          | 31                | 12.0      |
+| bevy_nakama | nakama-client | Bevy | Nakama server | Android example (minSdk) | iOS example (deployment target) |
+|-------------|---------------|------|---------------|--------------------------|---------------------------------|
+| 0.1         | 0.1           | 0.20 | 3.42          | 31                       | 12.0                            |
+
+The Android and iOS columns are the build minimums of the [mobile example](examples/mobile/README.md), not tested ranges. Android has run only on an API 36 emulator, and iOS has never run (see [Mobile](#mobile)).
 
 ## TLS
 
@@ -67,6 +69,7 @@ What has been verified, by platform:
 - Linux: TLS is tested.
 - Android: the example app ran on the emulator (API 36, x86_64) against a local plain-HTTP server. TLS has not been exercised on Android.
 - iOS: the example's Xcode project is built in CI only. It has never run.
+- `platform-verifier`: CI builds it for `aarch64-linux-android`. It has never run on a device.
 
 The optional `platform-verifier` feature of `nakama-client` uses the OS trust store through [rustls-platform-verifier](https://docs.rs/rustls-platform-verifier).
 On Android the OS store is reached through the JVM: the app must include that crate's small Kotlin component in its Gradle build and call one of its `android::init_*` functions before the first HTTPS request. See its docs for the setup.
@@ -78,13 +81,15 @@ Plain `http://` and `ws://` (`use_ssl: false`) send the session token unencrypte
 The plugin creates one realtime socket and keeps it in the `NakamaSocket` resource. Connect it once the player is logged in:
 
 ```rust,ignore
+// `MySession` is your resource that holds the logged-in `Session`.
 fn connect(mut commands: Commands, socket: Res<NakamaSocket>, session: Res<MySession>) {
     commands.spawn_nakama_task(socket.connect(&session.0, true));
 }
 ```
 
 - **Events:** each server push (match data, chat messages, party and presence changes, notifications) becomes a Bevy message, such as `MatchDataReceived` or `ChannelMessageReceived`. `SocketConnected` and `SocketDisconnected` report the connection itself.
-- **Healthy connection:** a heartbeat, a bound on each frame write (close code 4001) and a refresh-and-retry once after a 401 on connect notice and survive a dead or stale connection.
+- **Healthy connection:** a heartbeat and a bound on each frame write (close code 4001) notice a dead connection and report it as `SocketDisconnected`.
+- **Stale session:** with `auto_refresh` on, the default, a connect refreshes an expiring session first, and a connect refused with a 401 refreshes the session and tries once more.
 - **Reconnect:** the plugin never reconnects by itself. After `SocketDisconnected`, the game calls `socket.reconnect()` when it chooses, then joins its channels, matches and parties again.
 
 The [realtime socket chapter](crates/bevy_nakama/guide/03-realtime-socket.md) has the details and examples.

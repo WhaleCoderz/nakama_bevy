@@ -216,7 +216,8 @@ request, and its late pong would look like a dead connection. The pending reques
 connection if its pong is late.
 
 The interval is also how long any ping waits for its pong, so a value below the round-trip time
-always closes the connection. `None` or a zero interval turns the heartbeat off.
+always closes the connection. `None` or a zero interval turns the heartbeat off. With the heartbeat
+off, a ping, including the one the plugin sends on a resume, waits `request_timeout` for its pong.
 
 **Bounded writes.** Each frame write is bounded by `request_timeout`. A write that runs out of
 time, as when the other end stopped reading, ends the connection with code 4001 and the reason
@@ -242,12 +243,12 @@ which is `true` when the server closed the connection and `false` when the clien
 The constants are in [`close_code`](nakama_client::socket::close_code).
 
 [`disconnect`](nakama_client::Socket::disconnect) closes the connection with code 1000. Requests
-in flight fail with [`Error::Disconnected`], and [`SocketDisconnected`] is sent before the future
-resolves. The close frame gets at most 1 s to go out, and the socket does not wait for the
-server's answer. Commands queued before the disconnect are handled first: if one of their writes
-times out, the connection ends with that write's 4001 instead of 1000. On a socket that is not
-connected, including one that is still connecting, `disconnect` fails with
-[`Error::NotConnected`].
+in flight fail with [`Error::Disconnected`]. The socket emits its disconnected event before the
+`disconnect` future resolves, and the plugin forwards it as [`SocketDisconnected`]. The close frame
+gets at most 1 s to go out, and the socket does not wait for the server's answer. Commands queued
+before the disconnect are handled first: if one of their writes times out, the connection ends
+with that write's 4001 instead of 1000. On a socket that is not connected, including one that is
+still connecting, `disconnect` fails with [`Error::NotConnected`].
 
 # Reconnect
 

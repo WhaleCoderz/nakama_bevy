@@ -80,15 +80,17 @@ none. Its `created` flag is `false`.
 ```rust
 use bevy_nakama::prelude::*;
 
-/// The stored session, if its refresh token can still renew it.
+/// The stored session, if it is still valid or its refresh token can renew it.
 fn restore(token: &str, refresh_token: &str) -> Option<Session> {
     let session = Session::restore(token, refresh_token).ok()?;
-    (!session.is_refresh_expired()).then_some(session)
+    let can_renew = !session.refresh_token().is_empty() && !session.is_refresh_expired();
+    (can_renew || !session.is_expired()).then_some(session)
 }
 ```
 
 When it returns `None`, authenticate again. An auth token that has expired is fine: the next call
-refreshes it while the refresh token is valid.
+refreshes it while the refresh token is valid. A session without a refresh token cannot be renewed,
+so it is kept only until its auth token expires.
 
 # Log out
 

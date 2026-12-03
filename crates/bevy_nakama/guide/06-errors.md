@@ -4,8 +4,9 @@ yourself.
 # One error type
 
 Every fallible call returns [`Error`], in Bevy as the `result` of [`NakamaTaskDone`]. It is `Clone`
-and `PartialEq`, so tests can compare it, and its `Display` is a one-line message. It is
-`#[non_exhaustive]`, so a `match` on it needs a `_` arm.
+and `PartialEq`, so tests can compare it, and its `Display` is a message, usually one line; a
+proxy's error body passes through verbatim. It is `#[non_exhaustive]`, so a `match` on it needs a
+`_` arm.
 
 | Variant | Meaning |
 |---|---|
@@ -56,9 +57,9 @@ if the future is dropped. A socket request is queued when its method is called.
 # What to retry yourself
 
 - **`Transport` and `Timeout`:** the connection failed, or no answer came in time. Retrying later
-  is reasonable, after a wait, as the mobile example waits 2 s between reconnects. A `Timeout`
-  means that no answer arrived, not that the server did nothing, so before you retry a call that
-  changes state, make sure that doing it twice is harmless.
+  is reasonable, after a wait, as the mobile example waits about 2 s between reconnects. A
+  `Timeout` means that no answer arrived, not that the server did nothing, so before you retry a
+  call that changes state, make sure that doing it twice is harmless.
 - **`SessionExpired`:** no retry helps. Authenticate again.
 - **`NotConnected` and `Disconnected`:** reconnect the socket, as in [the mobile
   chapter](crate::guide::mobile), then send again what the game still needs.

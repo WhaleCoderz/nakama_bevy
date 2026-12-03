@@ -44,6 +44,10 @@
 //!                 println!("{}: {}", message.username, message.content);
 //!                 break;
 //!             }
+//!             // The connection ended before the message came back.
+//!             Ok(RealtimeEvent::Disconnected(info)) => {
+//!                 return Err(nakama_client::Error::Disconnected(info));
+//!             }
 //!             Ok(_) | Err(RecvError::Lagged(_)) => {}
 //!             Err(RecvError::Closed) => break,
 //!         }
