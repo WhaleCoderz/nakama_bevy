@@ -32,6 +32,13 @@ bevy = { version = "0.20", default-features = false, features = [
 ] }
 uuid = { version = "1", features = ["v4"] }
 
+# Full debug info makes each Android library over 1 GB, and AGP strips it only when its own NDK version is installed.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"

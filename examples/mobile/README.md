@@ -25,6 +25,13 @@ When the app returns from the background, `bevy_nakama` pings the socket. A conn
 in the background then shows up as `disconnected: ...`, and the app reconnects. Reconnecting is
 the app's job, not the plugin's: see `src/reconnect.rs`.
 
+The app waits 2 seconds after a drop or a failed attempt, then tries again, for as long as it
+runs. When the server refuses the connection, attempts come every 2 seconds. When the server does
+not answer at all, each attempt first waits out the client's connect timeout, 10 seconds by
+default. An attempt refreshes an expiring session first, so retries can succeed only while the
+refresh token is still valid. If both have expired, for example after a long time in the
+background, the app cannot reconnect and needs a restart.
+
 Each launch signs in with a new random device id, so each launch is a new account on the server.
 A real game stores its device id and reuses it, so that the player keeps their account.
 
@@ -47,8 +54,8 @@ To see a reconnect, restart the server while the app runs:
 docker compose -f tests/server/docker-compose.yml restart nakama
 ```
 
-The app shows `disconnected: ...`, then `reconnecting` every 2 seconds until the server is back,
-then `reconnected`.
+The app shows `disconnected: ...`, then `reconnecting` every 2 seconds while the server refuses
+connections, then `reconnected` once it is back.
 
 ## Point the app at a server
 
@@ -76,8 +83,123 @@ NAKAMA_HOST=192.168.1.20 cargo run --manifest-path examples/mobile/Cargo.toml
 The defaults match the local test server, whose key `defaultkey` is public. A production server
 uses SSL (`NAKAMA_SSL=true`) and its own server key.
 
+## Run it on Android
+
+`android/` is a Gradle project with GameActivity, adapted from Bevy's Android example. The app
+needs Android 12 (API 31) or later. To build it you need:
+
+- the Android SDK and NDK, with `ANDROID_HOME` and `ANDROID_NDK_HOME` set;
+- the Rust targets: `rustup target add aarch64-linux-android x86_64-linux-android`;
+- `cargo-ndk` 4: `cargo install cargo-ndk --locked`;
+- a JDK from 17 to 21: the Android build plugin needs 17, and Gradle 8.6 does not run on newer
+  JDKs. Point `JAVA_HOME` at it.
+
+### Build the APK
+
+From the repository root:
+
+```sh
+cargo ndk -t arm64-v8a -t x86_64 --platform 31 -o examples/mobile/android/app/src/main/jniLibs build --manifest-path examples/mobile/Cargo.toml
+cd examples/mobile/android
+./gradlew assembleDebug
+```
+
+`cargo ndk` builds `libnakama_mobile_example.so` for phones (`arm64-v8a`) and for the emulator
+(`x86_64`), and puts it in `app/src/main/jniLibs`. Gradle packages it into
+`app/build/outputs/apk/debug/app-debug.apk`, signed with Gradle's debug key. The first Gradle run
+downloads Gradle and the Android build plugin.
+
+The example's `Cargo.toml` keeps only line tables as debug info for the app and none for its
+dependencies, because full debug info makes each library over 1 GB, and Gradle strips it only
+when its own NDK version is installed.
+
+### On the emulator
+
+Use an emulator with an `x86_64` system image. From the repository root, with the emulator
+running:
+
+```sh
+docker compose -f tests/server/docker-compose.yml up -d --wait
+adb install -r examples/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n io.github.whalecoderz.nakamaexample/.MainActivity
+```
+
+The emulator reaches the computer at `10.0.2.2`, the app's default host on Android, so the app
+finds the test server with no setting.
+
+The emulator's Vulkan driver crashes when wgpu names GPU objects, which wgpu does in debug
+builds, so the app turns the names off (`render_plugin` in `src/lib.rs`). A game built in debug
+for the emulator needs the same setting.
+
+To see a reconnect, press Home, then turn on airplane mode:
+
+```sh
+adb shell cmd connectivity airplane-mode enable
+```
+
+Wait about 15 seconds and open the app again. It shows `disconnected: ...`, then `reconnecting`
+every 2 seconds. Then turn airplane mode off:
+
+```sh
+adb shell cmd connectivity airplane-mode disable
+```
+
+The app shows `reconnected`, back in the room, and the message count goes on. The `reconnecting`
+lines can push `disconnected: ...` off the screen; logcat keeps it.
+
+### On a phone
+
+Turn on USB debugging on the phone and connect it. The test server listens on the computer's
+`127.0.0.1` only, so forward the server's port to the phone over USB, and build the app for
+`127.0.0.1`:
+
+```sh
+NAKAMA_HOST=127.0.0.1 cargo ndk -t arm64-v8a -t x86_64 --platform 31 -o examples/mobile/android/app/src/main/jniLibs build --manifest-path examples/mobile/Cargo.toml
+(cd examples/mobile/android && ./gradlew assembleDebug)
+adb reverse tcp:7350 tcp:7350
+adb install -r examples/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n io.github.whalecoderz.nakamaexample/.MainActivity
+```
+
+The forward lasts until the phone disconnects. Rebuild without `NAKAMA_HOST` to go back to the
+emulator. With more than one device attached, choose one with `adb -s <serial>`.
+
+### Read the logs
+
+The app's log lines, the status lines among them, are in logcat:
+
+```sh
+adb logcat --pid="$(adb shell pidof -s io.github.whalecoderz.nakamaexample)"
+```
+
+Run it after the app has started: the process id changes on each launch. Bevy writes each line
+twice: once tagged with its source file and line, such as `event src/status.rs:82`, and once,
+with terminal colours, tagged `RustStdoutStderr`. To see only the status lines:
+
+```sh
+adb logcat --pid="$(adb shell pidof -s io.github.whalecoderz.nakamaexample)" | grep src/status.rs
+```
+
+### Plain HTTP
+
+The test server speaks plain HTTP and WS. Android blocks plain HTTP by default, and the app's
+network security config, `android/app/src/main/res/xml/network_security_config.xml`, permits it
+only for `10.0.2.2`, `127.0.0.1` and `localhost`.
+
+Android applies the default and the config to Java networking only. The Rust client opens its own
+sockets, which neither restricts: on the emulator, the app also reached the test server over
+plain HTTP at another address. Do not rely on them to keep traffic encrypted. A production server
+uses SSL (`NAKAMA_SSL=true`).
+
 ## Credits
 
 The app setup in `src/lib.rs` and `src/main.rs` follows Bevy's mobile example
 ([`examples/mobile`](https://github.com/bevyengine/bevy/tree/v0.20.1/examples/mobile) at v0.20.1),
 by the Bevy contributors, under MIT OR Apache-2.0.
+
+The Android project in `android/` is adapted from Bevy's
+[`examples/mobile/android_example`](https://github.com/bevyengine/bevy/tree/v0.20.1/examples/mobile/android_example)
+at v0.20.1, by the Bevy contributors, under MIT OR Apache-2.0: its Gradle files, the Gradle
+wrapper, `AndroidManifest.xml` and `MainActivity.java`. The changes are the application id and
+library name, the `x86_64` ABI for the emulator, the `INTERNET` permission, the network security
+config, and no launcher icon or asset folders, because the app ships no assets.
