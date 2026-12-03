@@ -57,6 +57,14 @@ time and miss these.
   quote both sources. Do not pick a side silently.
 - **Findings you cannot reproduce on a second run:** report them as Minor, with the flaky
   evidence attached.
+- **A finding is security-sensitive.** This means a possible vulnerability in the Nakama
+  server or a dependency, or a way to misuse this client. Follow `AGENTS.md` → Boundaries:
+  - Put the details in a git-ignored `.superpowers/security/<date>-<slug>/` report, not in
+    `qa-<n>.md`.
+  - In `qa-<n>.md`, keep a row that names the private report and states the fix to make, but
+    not how the problem could be exploited. Implementers copy report text into commits and
+    rustdoc.
+  - Tell the orchestrator in your reply.
 
 ## Collaboration
 

@@ -53,8 +53,13 @@ the first.
 2. **Context check.** Find what already exists before you start anything:
    - `ls .superpowers/sdd/`, then read the matching `progress.md`. A ledger with an
      unfinished task means a plan is mid-flight.
-   - `ls docs/superpowers/specs docs/superpowers/plans`, then look for unchecked `- [ ]` steps
-     in the matching plan.
+   - `ls docs/superpowers/specs docs/superpowers/plans` to find the matching spec and plan.
+     Plan checkboxes are not a progress signal: superpowers records task state in the ledger
+     and never ticks them, so every committed plan shows its steps unchecked.
+   - **No ledger for the plan** (a fresh clone, or another machine): the ledger is git-ignored
+     and does not travel. If the plan's branch is merged into `main` (`git branch -a --merged
+     main`), the plan is done. Otherwise, ask the maintainer where it stands before resuming
+     it: rebuilding task state from `git log` alone risks re-dispatching finished tasks.
    - `grep '| todo |' PARITY.md` for the open rows in scope.
 
    Then route:
@@ -183,6 +188,12 @@ When fixes land, re-run QA scoped to the boundaries that failed.
    updated. Run the commands yourself, following `superpowers:verification-before-completion`.
    If a command could not run (Docker is down, or a CI-only tool is missing locally), report it
    by name as not run, never as passed.
+
+   Some CI jobs have no local equivalent: `mobile-ios` needs macOS, and `mobile-android` needs
+   the Android toolchain in `references/tools.md` → mobile-build. Report each one as
+   *CI-pending* until its result for the branch head is known. Read it with `gh run list` and
+   `gh run view` when `gh repo view WhaleCoderz/nakama_bevy` succeeds; otherwise ask the
+   maintainer to relay it. A branch is not finished while a CI job is pending or red.
 2. **Tracker write-back (human-gated).** Draft a closing comment covering:
    - what shipped;
    - the commit range or the PR;

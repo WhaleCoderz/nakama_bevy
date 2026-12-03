@@ -155,3 +155,17 @@ Severity:
 
 Every finding names both sides. A finding with only one side is a guess, so drop it or go back
 and verify it.
+
+### Security-sensitive findings
+
+Some findings are security-sensitive: a possible vulnerability in the Nakama server or in a
+dependency, or a way that client input could reach something it should not. They follow
+`AGENTS.md` → Boundaries, because this report is not private. Implementers copy its wording into
+commits, rustdoc and PRs, and the repository is public.
+
+- Write the details, the reproduction and the upstream code references to a git-ignored report
+  at `.superpowers/security/<date>-<slug>/qa-<n>.md`.
+- In the main report, keep the finding's row with its severity and the fix to make, and point to
+  the private file. Describe what the fix changes, not how the problem could be exploited.
+- A server-side issue is never filed as an issue or written into `docs/follow-ups.md`. The
+  maintainer decides how to disclose it.

@@ -33,6 +33,17 @@ cargo xtask coverage     # CI-enforced; starts the test server, then runs cargo 
 cargo xtask commits <base>   # lint commit subjects in <base>..HEAD, e.g. `main`; CI-enforced on PRs
 ```
 
+The mobile example in `examples/mobile/` is excluded from the workspace, so it has its own checks:
+
+```sh
+cargo fmt --manifest-path examples/mobile/Cargo.toml --check
+cargo clippy --manifest-path examples/mobile/Cargo.toml --all-targets -- -D warnings
+cargo test --manifest-path examples/mobile/Cargo.toml
+cargo deny --manifest-path examples/mobile/Cargo.toml check
+```
+
+Android and iOS builds follow `examples/mobile/README.md`. Android needs `cargo-ndk` 4, the Android NDK, and a JDK from 17 to 21. CI builds iOS; a local iOS build needs macOS.
+
 ## Rules
 
 - Everything public is in English: code, comments, docs, commits, PR and issue text.
@@ -48,7 +59,7 @@ cargo xtask commits <base>   # lint commit subjects in <base>..HEAD, e.g. `main`
 
 ## Definition of done
 
-Every command in Commands passes, and `PARITY.md` is updated.
+Every command in Commands passes, the mobile example's checks included, and `PARITY.md` is updated. CI's `mobile-android` and `mobile-ios` jobs pass on the branch head.
 
 ## Porting endpoints
 
@@ -59,3 +70,6 @@ Follow `.claude/skills/port-nakama-method/SKILL.md`.
 - Never edit `crates/nakama-client/src/generated/`. Run `cargo xtask codegen`.
 - Never publish to crates.io or push to a remote without the maintainer's explicit go-ahead.
 - Never commit credentials, tokens or receipts.
+- Docker: touch only the `tests/server` compose project. `cargo xtask itest` and `cargo xtask coverage` tear it down with `down -v` by design. Never stop, remove or prune any other container, image or volume.
+- Integration tests never make the server call a real store (Apple, Google, Huawei, Facebook Instant). Use the test server's fake providers in `tests/server/iap.go`.
+- Security-sensitive findings stay private until the maintainer decides how to disclose them (see `SECURITY.md`). This covers a possible vulnerability in the Nakama server or a dependency, and a way to misuse this client. Write them only to the git-ignored `.superpowers/security/<date>-<slug>/`, never to code, rustdoc, tests, commit messages, PRs, issues or `docs/`. A public fix may describe what it changes, not how the problem could be exploited. Read that folder only when your dispatch points you to it.

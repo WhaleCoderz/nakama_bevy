@@ -19,3 +19,4 @@
 |------|--------|--------|--------|
 | 2026-11-27 | Initial setup: 3 agents, 2 new skills, tool roles in `port-nakama-method`, orchestrator, tools registry | All | Plan task 15 (foundation-and-session) |
 | 2026-11-27 | Activated the tools the maintainer installed; `cargo deny check` and `cargo xtask coverage` (98.20% lines) verified locally | `skills/nakama-orchestrator/references/tools.md` | pacman install done |
+| 2026-12-03 | Mobile example checks and CI jobs in the definition of done. New boundaries: Docker scope, no real-store calls, private handling of security-sensitive findings. Orchestrator: plans without a ledger, CI-pending jobs. QA routes sensitive findings privately. Tools: coverage note, `mobile-build` role | `AGENTS.md`, `skills/nakama-orchestrator/` (SKILL.md, references/tools.md), `agents/parity-qa.md`, `skills/nakama-contract-check/SKILL.md` | Phase 5 lessons, before moving machines and making the repository public |
