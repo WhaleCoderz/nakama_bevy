@@ -23,3 +23,6 @@ MIT OR Apache-2.0:
 - The Android Gradle project (examples/mobile/android/): its Gradle files,
   the Gradle wrapper, AndroidManifest.xml and MainActivity.java, from
   examples/mobile/android_example
+- The iOS Xcode project (examples/mobile/ios/): its project and shared scheme,
+  build_rust_deps.sh and Info.plist, from examples/mobile
+  (bevy_mobile_example.xcodeproj, build_rust_deps.sh, ios-src/Info.plist)

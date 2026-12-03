@@ -191,6 +191,57 @@ sockets, which neither restricts: on the emulator, the app also reached the test
 plain HTTP at another address. Do not rely on them to keep traffic encrypted. A production server
 uses SSL (`NAKAMA_SSL=true`).
 
+## Run it on iOS
+
+`ios/` is an Xcode project adapted from Bevy's mobile example. It needs iOS 12.0 or later and a
+Mac with Xcode. The bundle identifier is `io.github.whalecoderz.nakamaexample`, the same as the
+Android application id. A build phase runs `ios/build_rust_deps.sh`, which calls `cargo build` for
+each architecture Xcode asks for and joins the results with `lipo`. To build it you need:
+
+- the Rust targets: `rustup target add aarch64-apple-ios-sim aarch64-apple-ios`, and
+  `x86_64-apple-ios` for the simulator on an Intel Mac;
+- Xcode with its command line tools.
+
+iOS has only been built in CI. Nobody has run it on a simulator or a device yet.
+
+### On the simulator
+
+From `examples/mobile/ios`:
+
+```sh
+xcodebuild -project nakama_mobile_example.xcodeproj -scheme nakama_mobile_example \
+  -configuration Debug -sdk iphonesimulator -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+```
+
+This writes the app under `build/Build/Products/Debug-iphonesimulator/`. Install and launch it with
+`xcrun simctl install booted <path to the .app>` and
+`xcrun simctl launch booted io.github.whalecoderz.nakamaexample`, or open the project in Xcode and
+run the `nakama_mobile_example` scheme.
+
+The simulator shares the Mac's network, so the default `NAKAMA_HOST` of `127.0.0.1` reaches a
+server on the Mac.
+
+### On a device
+
+Open `ios/nakama_mobile_example.xcodeproj` in Xcode, choose your own team under Signing &
+Capabilities, and run the `nakama_mobile_example` scheme on the device. The project holds no team
+id and no provisioning profile. If the bundle identifier is taken for your team, change it in
+Xcode.
+
+A device cannot reach `127.0.0.1` on the Mac. Build with `NAKAMA_HOST` set to the Mac's address
+on the local network, for example `NAKAMA_HOST=192.168.1.20`. The build script runs `cargo` with
+the environment it inherits, so set the variable in the shell that runs `xcodebuild`, or that
+starts Xcode. This has not been tried on a device.
+
+### Plain HTTP on iOS
+
+`ios/Info.plist` sets `NSAppTransportSecurity` to `NSAllowsLocalNetworking`. App Transport
+Security is Apple's rule for connections made by its URL loading system, and this setting lets
+those connections use plain HTTP to local-network hosts. The Rust client opens its own sockets, so
+ATS does not bind it, just as Android's network security config does not. Do not rely on the
+setting to keep traffic encrypted. For any server that is not on your local network, use SSL
+(`NAKAMA_SSL=true`).
+
 ## Credits
 
 The app setup in `src/lib.rs` and `src/main.rs` follows Bevy's mobile example
@@ -203,3 +254,11 @@ at v0.20.1, by the Bevy contributors, under MIT OR Apache-2.0: its Gradle files,
 wrapper, `AndroidManifest.xml` and `MainActivity.java`. The changes are the application id and
 library name, the `x86_64` ABI for the emulator, the `INTERNET` permission, the network security
 config, and no launcher icon or asset folders, because the app ships no assets.
+
+The iOS project in `ios/` is adapted from Bevy's
+[`examples/mobile`](https://github.com/bevyengine/bevy/tree/v0.20.1/examples/mobile) at v0.20.1,
+by the Bevy contributors, under MIT OR Apache-2.0: the Xcode project
+(`bevy_mobile_example.xcodeproj`, with its shared scheme), `build_rust_deps.sh` and
+`ios-src/Info.plist`. The changes are the names, the bundle identifier, the paths for a project one
+level below the crate (`--manifest-path` in the script), no `assets` folder, and the
+`NSAppTransportSecurity` key.

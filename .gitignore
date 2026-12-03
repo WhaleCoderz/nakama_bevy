@@ -10,3 +10,5 @@ Cargo.lock.bak
 .superpowers/
 .codegraph/
 .claude/settings.local.json
+/examples/mobile/ios/build/
+/examples/mobile/ios/**/xcuserdata/
