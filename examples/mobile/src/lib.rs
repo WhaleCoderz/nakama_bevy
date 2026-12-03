@@ -14,6 +14,8 @@ pub mod reconnect;
 pub mod status;
 
 use bevy::prelude::*;
+use bevy::render::RenderPlugin;
+use bevy::render::settings::{InstanceFlags, WgpuSettings};
 use bevy::winit::WinitSettings;
 use bevy_nakama::prelude::*;
 
@@ -25,7 +27,7 @@ use bevy_nakama::prelude::*;
 pub fn main() {
     App::new()
         .add_plugins((
-            DefaultPlugins.set(window_plugin()),
+            DefaultPlugins.set(window_plugin()).set(render_plugin()),
             NakamaPlugin::new(config::client_config()),
         ))
         // Between frames, wait for input or a short timeout, as Bevy's mobile
@@ -45,6 +47,37 @@ fn window_plugin() -> WindowPlugin {
             ..default()
         }),
         ..default()
+    }
+}
+
+/// The renderer, without wgpu's GPU object names.
+///
+/// Debug builds name every GPU object, and the Android emulator's Vulkan
+/// driver crashes on the first name (in `vk_common_SetDebugUtilsObjectNameEXT`,
+/// with `-gpu host` and with `-gpu swiftshader_indirect`).
+fn render_plugin() -> RenderPlugin {
+    let defaults = WgpuSettings::default();
+    let settings = WgpuSettings {
+        instance_flags: defaults.instance_flags.difference(InstanceFlags::DEBUG),
+        ..defaults
+    };
+    RenderPlugin {
+        render_creation: settings.into(),
+        ..default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::render::settings::RenderCreation;
+
+    #[test]
+    fn the_renderer_names_no_gpu_objects() {
+        let RenderCreation::Automatic(settings) = render_plugin().render_creation else {
+            panic!("the renderer is created from wgpu settings");
+        };
+        assert!(!settings.instance_flags.contains(InstanceFlags::DEBUG));
     }
 }
 
