@@ -48,17 +48,12 @@ Open items from the reviews of the phases so far, from phase 1 to phase 4b (frie
 
 ## Phase 5 (mobile)
 
-- CI never builds the `platform-verifier` feature for a mobile target. Android is where its JNI setup matters.
-- Bound each socket write, for example by `request_timeout`, and close with 4001 when it runs out. The command queue is unbounded, so that the frames leave in call order, and this bound is also what caps its memory while a write stalls.
-- Add a receive-idle watchdog. A game that streams match data never sends the idle ping, so a connection that dies silently mid-match is not reported.
-- Refresh and retry once after a 401 on socket connect, as HTTP bearer calls already do. Clock skew on mobile causes it.
-- Verify the resume ping on a real Android and iOS device.
+- The resume ping is verified on the Android emulator. Check it on a real Android phone and an iOS device.
 
 ## Before the first crates.io release
 
 - Add a contact method to `CODE_OF_CONDUCT.md`. Its placeholder reads `[maintainer: add a contact method before the first release]`.
 - Enable GitHub private vulnerability reporting, which `SECURITY.md` points to.
-- Write a README section on the realtime socket.
 - Decide on `#[non_exhaustive]` for `Frame`, `ConnectRequest`, `ChannelType`, `StoragePermissionRead` and `StoragePermissionWrite`.
 - Decide whether to rename the Bevy `MatchmakerMatched` message so it matches its siblings' suffix style.
 - Consider a typed `list_parties` cursor that carries its own `limit`, `open` and `query`, so a mismatched reuse cannot happen through this crate.
