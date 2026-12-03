@@ -126,16 +126,23 @@ impl Socket {
     /// to their followers.
     ///
     /// With [`ClientConfig::auto_refresh`](crate::ClientConfig::auto_refresh)
-    /// on, an expiring session is refreshed first. If Nakama still refuses
-    /// the upgrade with a 401 (clock skew, say), the session is refreshed and
-    /// the connect is tried once more; a second 401 is returned. There is no
-    /// retry when `auto_refresh` is off, when the session has no refresh
-    /// token, or right after the pre-connect refresh. Every refresh goes
-    /// through [`Client::session_refreshed`](crate::Client::session_refreshed).
-    /// Fails with
-    /// [`Error::AlreadyConnected`] while the socket is connected or
-    /// connecting. On success, [`RealtimeEvent::Connected`] is emitted before
-    /// the future resolves.
+    /// on, an expiring session is refreshed first. If the session was not
+    /// refreshed then and Nakama refuses the upgrade with a 401 (clock skew,
+    /// say), the session is refreshed once and the connect is tried once
+    /// more; a second 401 is returned. There is no retry when `auto_refresh`
+    /// is off, when the session has no refresh token, or right after the
+    /// pre-connect refresh. Every refresh goes through
+    /// [`Client::session_refreshed`](crate::Client::session_refreshed).
+    ///
+    /// When a refresh is needed and the refresh token has expired, the
+    /// connect fails with [`Error::SessionExpired`]. When the server rejects
+    /// the refresh, as after
+    /// [`Client::session_logout`](crate::Client::session_logout), it fails
+    /// with the refresh's own error, an [`Error::Api`] with status 401.
+    ///
+    /// Fails with [`Error::AlreadyConnected`] while the socket is connected
+    /// or connecting. On success, [`RealtimeEvent::Connected`] is emitted
+    /// before the future resolves.
     ///
     /// The connect runs to completion even if the future is dropped once
     /// polled. A failure to build the default TLS configuration for `wss` is
@@ -161,16 +168,29 @@ impl Socket {
     /// [`connect`](Self::connect)). The session is the caller's handle, so its
     /// current token is used.
     ///
+    /// As with `connect`, a refresh token that has expired gives
+    /// [`Error::SessionExpired`], and one the server rejects gives the
+    /// refresh's [`Error::Api`] with status 401. Retrying does not help
+    /// either: the user must sign in again.
+    ///
     /// Fails with [`Error::NotConnected`] if `connect` never ran, and with
     /// [`Error::AlreadyConnected`] while the socket is connected or connecting.
     pub fn reconnect(&self) -> impl Future<Output = Result<(), Error>> + Send + use<> {
         self.start_connect(None)
     }
 
-    /// Closes the connection with 1000 (normal closure). Requests in flight
-    /// fail with [`Error::Disconnected`], and
+    /// Closes the connection with 1000 (normal closure). The close frame gets
+    /// at most 1 s to go out, and the socket does not wait for the server's
+    /// answer. Requests in flight fail with [`Error::Disconnected`], and
     /// [`RealtimeEvent::Disconnected`] is emitted once, before the future
     /// resolves.
+    ///
+    /// Writes in progress or queued before the disconnect are handled first.
+    /// If one of them stalls, as when the server stopped reading, the
+    /// connection ends with [`close_code::TRANSPORT_ERROR`] (4001) once that
+    /// write has waited [`SocketConfig::request_timeout`], and no close frame
+    /// is sent. The future still resolves with `Ok(())` once the connection
+    /// has ended.
     ///
     /// Fails with [`Error::NotConnected`] when the socket is not connected,
     /// including while it is connecting.
@@ -204,11 +224,18 @@ impl Socket {
     /// check the connection at once, for example when the app returns from
     /// the background.
     ///
-    /// The pong must arrive within [`SocketConfig::heartbeat_interval`], or
-    /// within [`SocketConfig::request_timeout`] when the heartbeat is off.
-    /// Without it, the connection is taken for dead: the socket closes it
-    /// with [`close_code::HEARTBEAT_FAILURE`] (4000), emits
+    /// The pong must arrive within [`SocketConfig::heartbeat_interval`]. With
+    /// the heartbeat off, the ping waits [`SocketConfig::request_timeout`]
+    /// for it instead. Without it, the connection is taken for dead: the
+    /// socket closes it with [`close_code::HEARTBEAT_FAILURE`] (4000), emits
     /// [`RealtimeEvent::Disconnected`], and this future fails with
+    /// [`Error::Disconnected`].
+    ///
+    /// A stalled write ends the connection instead. If any write stalls
+    /// before the pong arrives, the ping's own included, as when the server
+    /// stopped reading, the connection ends with
+    /// [`close_code::TRANSPORT_ERROR`] (4001) once that write has waited
+    /// `request_timeout`. No close frame is sent, and this future fails with
     /// [`Error::Disconnected`].
     ///
     /// nakama-cpp has no public ping; its heartbeat (`NRtClient::heartbeat`)

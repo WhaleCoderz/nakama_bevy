@@ -31,28 +31,31 @@ pub struct SocketConfig {
     /// Heartbeat interval; `None` turns the heartbeat off. Defaults to
     /// [`DEFAULT_HEARTBEAT_INTERVAL`] (5 s).
     ///
-    /// After a full interval with nothing sent or nothing received, and no
-    /// request awaiting its reply, the socket sends a ping. If the pong does
-    /// not arrive within the next interval, it closes the connection with
+    /// A heartbeat ping is due one interval after the older of the last frame
+    /// sent and the last frame received, so after a full interval with
+    /// nothing sent or nothing received. While a request awaits its reply, no
+    /// heartbeat ping goes out: a pending request fails at
+    /// [`request_timeout`](Self::request_timeout) instead. If a ping's pong
+    /// does not arrive within the next interval, the socket closes the
+    /// connection with
     /// [`close_code::HEARTBEAT_FAILURE`](crate::socket::close_code::HEARTBEAT_FAILURE)
     /// (4000) and emits
     /// [`RealtimeEvent::Disconnected`](crate::socket::RealtimeEvent::Disconnected).
-    /// So a connection that goes quiet and dies is reported within two
-    /// intervals. While a request awaits its reply, no heartbeat ping goes
-    /// out: a pending request then fails at
-    /// [`request_timeout`](Self::request_timeout) instead.
+    /// So a connection that goes quiet and dies with no request pending is
+    /// reported within two intervals.
     ///
     /// This departs from nakama-cpp, which pings only when nothing was
     /// *sent*. A streaming game sends every frame and never goes idle, so a
     /// connection that accepts writes but delivers nothing would go
     /// unnoticed. Here, sending alone does not postpone the ping: traffic must
     /// flow both ways.
-    /// [`Socket::ping`](crate::Socket::ping) checks the connection on demand.
     ///
-    /// The interval is also how long any ping, heartbeat or explicit, waits
-    /// for its pong. A value below the round-trip time therefore always
-    /// closes the connection with 4000. `Some(Duration::ZERO)` turns the
-    /// heartbeat off, as `None` does.
+    /// The interval is also how long any ping waits for its pong, whether the
+    /// heartbeat sent it or [`Socket::ping`](crate::Socket::ping) did to check
+    /// the connection on demand. A value below the round-trip time therefore
+    /// always closes the connection with 4000. `Some(Duration::ZERO)` turns
+    /// the heartbeat off, as `None` does. With the heartbeat off, a ping waits
+    /// [`request_timeout`](Self::request_timeout) for its pong.
     ///
     /// nakama-cpp: `setHeartbeatIntervalMs`.
     pub heartbeat_interval: Option<Duration>,

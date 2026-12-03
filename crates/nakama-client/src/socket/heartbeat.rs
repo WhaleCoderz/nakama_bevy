@@ -26,9 +26,9 @@ pub(super) struct Heartbeat {
     interval: Option<Duration>,
     /// How long any ping, heartbeat or explicit, waits for its pong.
     pong_wait: Duration,
-    /// When the last frame was written. One of the two idle clocks.
+    /// When the last frame was written: the send clock.
     last_sent: Instant,
-    /// When the last frame was received, of any kind. The other idle clock.
+    /// When the last frame was received, of any kind: the receive clock.
     last_received: Instant,
     /// Pings awaiting their pong, with their deadlines, in sending order.
     /// They all wait `pong_wait`, so this is also deadline order.
@@ -36,9 +36,11 @@ pub(super) struct Heartbeat {
 }
 
 impl Heartbeat {
-    /// Starts the idle clock now. A ping waits `interval` for its pong, or
-    /// `request_timeout` when the heartbeat is off. A zero `interval` turns
-    /// it off: it would ping at once and give each pong no time at all.
+    /// Starts the send and receive clocks now. A ping is due `interval`
+    /// after the older of the two, unless a request is pending. A ping waits
+    /// `interval` for its pong, or `request_timeout` when the heartbeat is
+    /// off. A zero `interval` turns it off: it would ping at once and give
+    /// each pong no time at all.
     pub(super) fn new(interval: Option<Duration>, request_timeout: Duration) -> Heartbeat {
         let interval = interval.filter(|wait| !wait.is_zero());
         Heartbeat {
@@ -50,7 +52,7 @@ impl Heartbeat {
         }
     }
 
-    /// Restarts the idle clock, because a frame was just written.
+    /// Restarts the send clock, because a frame was just written.
     pub(super) fn sent(&mut self) {
         self.last_sent = Instant::now();
     }

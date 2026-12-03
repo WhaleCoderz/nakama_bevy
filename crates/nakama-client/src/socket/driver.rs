@@ -20,8 +20,10 @@ use tokio::time::Instant;
 /// Where the reply to one request goes.
 type Reply = oneshot::Sender<Result<Envelope, Error>>;
 
-/// How long the reply to the server's close frame may take to go out. A
-/// peer that stopped reading must not hold up the end of the connection.
+/// How long a close frame the client writes may take to go out: its own,
+/// when it closes the connection, and its reply to the server's close frame.
+/// A peer that stopped reading must not hold up the end of the connection.
+/// The driver never waits for the server's answer to its own close frame.
 const CLOSE_ACK_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// The reason of the disconnect when a frame write runs out of time.
@@ -273,8 +275,10 @@ impl Driver {
 
     /// The heartbeat's timer fired. With a ping awaiting its pong, the pong
     /// is overdue, unless it arrived while the driver was not running; if it
-    /// did not, the connection is taken for dead. Otherwise nothing was sent
-    /// for a full interval, so a ping goes out.
+    /// did not, the connection is taken for dead. Otherwise a ping is due: a
+    /// full interval has passed since the older of the last send and the
+    /// last receive, and no request is pending (a pending request holds the
+    /// ping). So a ping goes out.
     async fn on_heartbeat(&mut self, stream: &mut FrameStream) -> ControlFlow<DisconnectInfo> {
         if self.heartbeat.is_awaiting_pong() {
             if self.drain(stream)? && self.heartbeat.is_pong_overdue() {
