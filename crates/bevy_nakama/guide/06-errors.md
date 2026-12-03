@@ -62,7 +62,8 @@ if the future is dropped. A socket request is queued when its method is called.
 - **`SessionExpired`:** no retry helps. Authenticate again.
 - **`NotConnected` and `Disconnected`:** reconnect the socket, as in [the mobile
   chapter](crate::guide::mobile), then send again what the game still needs.
-- **`AlreadyConnected`:** a connect is already in flight or done. Wait for it.
+- **`AlreadyConnected`:** a connect is already in flight or done. It is not a failure: wait for that
+  connect, or stop.
 - **`Api`, `Realtime` and `InvalidArgument`:** the server answered the call with an error, or the
   client refused to send it. Decide from the `code` and the `message`. For example, a `NotFound`
   does not go away by sending the same call again.
@@ -80,6 +81,8 @@ enum NextStep {
     RetryLater,
     SignInAgain,
     Reconnect,
+    /// Nothing failed: another connect is in flight or done.
+    Wait,
     Report,
 }
 
@@ -89,6 +92,7 @@ fn next_step(error: &Error) -> NextStep {
         Error::Transport(_) | Error::Timeout => NextStep::RetryLater,
         Error::SessionExpired => NextStep::SignInAgain,
         Error::NotConnected | Error::Disconnected(_) => NextStep::Reconnect,
+        Error::AlreadyConnected => NextStep::Wait,
         _ => NextStep::Report,
     }
 }

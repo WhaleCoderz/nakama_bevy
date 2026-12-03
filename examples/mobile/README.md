@@ -25,12 +25,13 @@ When the app returns from the background, `bevy_nakama` pings the socket. A conn
 in the background then shows up as `disconnected: ...`, and the app reconnects. Reconnecting is
 the app's job, not the plugin's: see `src/reconnect.rs`.
 
-The app waits 2 seconds after a drop or a failed attempt, then tries again, for as long as it
-runs. When the server refuses the connection, attempts come every 2 seconds. When the server does
-not answer at all, each attempt first waits out the client's connect timeout, 10 seconds by
-default. An attempt refreshes an expiring session first, so retries can succeed only while the
-refresh token is still valid. If both have expired, for example after a long time in the
-background, the app cannot reconnect and needs a restart.
+The app waits about 2 seconds after a drop or a failed attempt, then tries again. When the server
+refuses the connection, attempts come about every 2 seconds. When the server does not answer at
+all, each attempt first waits out the client's connect timeout, 10 seconds by default. An attempt
+refreshes an expiring session first, so retries can succeed only while the refresh token is still
+valid. If the refresh token has expired, for example after a long time in the background, or the
+server rejects it, the app stops retrying and logs `reconnect stopped: the session was rejected`.
+It then needs a restart, which signs in again.
 
 Each launch signs in with a new random device id, so each launch is a new account on the server.
 A real game stores its device id and reuses it, so that the player keeps their account.

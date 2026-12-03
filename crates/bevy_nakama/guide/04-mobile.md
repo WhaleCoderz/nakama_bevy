@@ -74,10 +74,16 @@ at startup, which the plugin does not count as a resume.
 The example's [`src/reconnect.rs`](https://github.com/WhaleCoderz/nakama_bevy/blob/main/examples/mobile/src/reconnect.rs)
 is the pattern to copy:
 
-1. On [`SocketDisconnected`], wait a fixed interval, 2 s in the example.
+1. On [`SocketDisconnected`], wait a fixed interval, 2 s in the example. Skip a disconnect the game
+   made itself: `disconnect`, and dropping every handle to the socket, close it with code 1000
+   (`close_code::NORMAL_CLOSURE`) and `remote: false`.
 2. Then call [`reconnect`](nakama_client::Socket::reconnect) through `spawn_nakama_task`. Run one
-   attempt at a time: `reconnect` fails with `AlreadyConnected` while a connect is in flight.
-3. If the attempt fails, wait the interval again and retry.
+   attempt at a time: a second one would only get `AlreadyConnected`.
+3. If the attempt fails, wait the interval again and retry, except in two cases, where you stop:
+   - `SessionExpired`, or an `Api` error with status 401: the refresh token has expired, or the
+     server rejected the refresh, as after `session_logout`. No retry can succeed; the player must
+     sign in again.
+   - `AlreadyConnected`: the socket is already connected or connecting. This is not a failure.
 4. Once it succeeds, join again what the game needs. The example rejoins its chat room.
 
 Measure the wait in `Time<Real>`. Virtual time counts at most 250 ms per frame, and the example,
@@ -87,6 +93,7 @@ A small version of the same loop:
 
 ```rust,no_run
 use bevy::prelude::*;
+use bevy_nakama::nakama_client::socket::close_code;
 use bevy_nakama::prelude::*;
 use std::time::Duration;
 
@@ -100,6 +107,10 @@ struct Retry(Option<Duration>);
 /// Runs every frame, so no disconnect is missed.
 fn on_disconnected(mut dropped: MessageReader<SocketDisconnected>, mut retry: ResMut<Retry>) {
     for SocketDisconnected(info) in dropped.read() {
+        // The game closed the socket itself: nothing to reconnect.
+        if !info.remote && info.code == close_code::NORMAL_CLOSURE {
+            continue;
+        }
         warn!("socket closed: {} (code {})", info.reason, info.code);
         retry.0 = Some(Duration::ZERO);
     }
@@ -124,8 +135,13 @@ fn retry_connect(
         .observe(|done: On<NakamaTaskDone<()>>, mut retry: ResMut<Retry>| match &done.result {
             // Join again the channels, matches and parties the game needs.
             Ok(()) => info!("reconnected"),
-            // The refresh token has expired too: the player must sign in again.
-            Err(Error::SessionExpired) => warn!("session expired"),
+            // The refresh token has expired, or the server rejected the
+            // refresh: stop, the player must sign in again.
+            Err(e @ (Error::SessionExpired | Error::Api { status: 401, .. })) => {
+                warn!("session rejected: {e}")
+            }
+            // Another connect is in flight or done. Not a failure: stop.
+            Err(Error::AlreadyConnected) => {}
             Err(e) => {
                 warn!("reconnect failed: {e}");
                 retry.0 = Some(Duration::ZERO);
@@ -144,7 +160,9 @@ fn main() {
 
 `reconnect` uses the session of the last `connect` and refreshes it first if it is about to
 expire. So retries can succeed only while the refresh token is valid. After a long time in the
-background both tokens may have expired, and the player must sign in again.
+background both tokens may have expired, and `reconnect` fails with `SessionExpired`. A refresh
+token the server no longer accepts, after `session_logout` for example, gives the refresh's own
+error instead, an `Api` error with status 401. Either way the player must sign in again.
 
 When the server refuses the connection, each attempt fails at once. When the server does not
 answer at all, each attempt first waits out `connect_timeout`, 10 s by default.
