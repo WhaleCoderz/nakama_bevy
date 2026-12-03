@@ -229,9 +229,21 @@ id and no provisioning profile. If the bundle identifier is taken for your team,
 Xcode.
 
 A device cannot reach `127.0.0.1` on the Mac. Build with `NAKAMA_HOST` set to the Mac's address
-on the local network, for example `NAKAMA_HOST=192.168.1.20`. The build script runs `cargo` with
-the environment it inherits, so set the variable in the shell that runs `xcodebuild`, or that
-starts Xcode. This has not been tried on a device.
+on the local network, for example `192.168.1.20`. The build script runs `cargo` with the
+environment it inherits, and Xcode started from the Dock, Spotlight or `open -a Xcode` does not
+see your shell's variables, so the app would silently build with the `127.0.0.1` default. Pick one:
+
+- Run `launchctl setenv NAKAMA_HOST 192.168.1.20`, then quit and relaunch Xcode. Undo it with
+  `launchctl unsetenv NAKAMA_HOST`.
+- Add a user-defined build setting `NAKAMA_HOST` on the target. Build settings are exported to the
+  script phase. Do not commit it.
+- Build with `xcodebuild` from a shell that has the variable, for example
+  `NAKAMA_HOST=192.168.1.20 xcodebuild ...`, with a device `-sdk iphoneos` and your signing
+  settings.
+
+The scheme's Run, Environment Variables are read at run time only and do not help. On iOS 14 and
+later, the first connection to a LAN address triggers the Local Network permission prompt, and the
+connection fails until you allow it. This has not been tried on a device.
 
 ### Plain HTTP on iOS
 
