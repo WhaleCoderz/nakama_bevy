@@ -5,7 +5,7 @@ A Bevy app that uses `bevy_nakama` on Android, iOS and the desktop. It:
 1. signs in with device authentication;
 2. connects the realtime socket;
 3. joins the chat room `mobile-example`;
-4. writes a chat message every 3 seconds and counts its own messages as they come back;
+4. writes a chat message about every 3 seconds and counts its own messages as they come back;
 5. reconnects when the socket drops, and rejoins the room.
 
 Each step is a status line, shown on screen and logged with `info!`:
@@ -55,8 +55,8 @@ To see a reconnect, restart the server while the app runs:
 docker compose -f tests/server/docker-compose.yml restart nakama
 ```
 
-The app shows `disconnected: ...`, then `reconnecting` every 2 seconds while the server refuses
-connections, then `reconnected` once it is back.
+The app shows `disconnected: ...`, then `reconnecting` about every 2 seconds while the server
+refuses connections, then `reconnected` once it is back.
 
 ## Point the app at a server
 
@@ -91,7 +91,7 @@ needs Android 12 (API 31) or later. To build it you need:
 
 - the Android SDK and NDK, with `ANDROID_HOME` and `ANDROID_NDK_HOME` set;
 - the Rust targets: `rustup target add aarch64-linux-android x86_64-linux-android`;
-- `cargo-ndk` 4: `cargo install cargo-ndk --locked`;
+- `cargo-ndk` 4: `cargo install cargo-ndk --locked --version ^4`;
 - a JDK from 17 to 21: the Android build plugin needs 17, and Gradle 8.6 does not run on newer
   JDKs. Point `JAVA_HOME` at it.
 
@@ -101,8 +101,7 @@ From the repository root:
 
 ```sh
 cargo ndk -t arm64-v8a -t x86_64 --platform 31 -o examples/mobile/android/app/src/main/jniLibs build --manifest-path examples/mobile/Cargo.toml
-cd examples/mobile/android
-./gradlew assembleDebug
+(cd examples/mobile/android && ./gradlew assembleDebug)
 ```
 
 `cargo ndk` builds `libnakama_mobile_example.so` for phones (`arm64-v8a`) and for the emulator
@@ -116,8 +115,9 @@ when its own NDK version is installed.
 
 ### On the emulator
 
-Use an emulator with an `x86_64` system image. From the repository root, with the emulator
-running:
+Use an emulator with an `x86_64` or an `arm64-v8a` system image: the APK holds both ABIs, and an
+Apple Silicon Mac runs only `arm64-v8a` images. Only an `x86_64` API 36 image has been tried. From
+the repository root, with the emulator running:
 
 ```sh
 docker compose -f tests/server/docker-compose.yml up -d --wait
@@ -139,7 +139,7 @@ adb shell cmd connectivity airplane-mode enable
 ```
 
 Wait about 15 seconds and open the app again. It shows `disconnected: ...`, then `reconnecting`
-every 2 seconds. Then turn airplane mode off:
+about every 2 seconds. Then turn airplane mode off:
 
 ```sh
 adb shell cmd connectivity airplane-mode disable
@@ -214,9 +214,11 @@ xcodebuild -project nakama_mobile_example.xcodeproj -scheme nakama_mobile_exampl
   -configuration Debug -sdk iphonesimulator -derivedDataPath build CODE_SIGNING_ALLOWED=NO
 ```
 
-This writes the app under `build/Build/Products/Debug-iphonesimulator/`. Install and launch it with
+This writes the app under `build/Build/Products/Debug-iphonesimulator/`. Boot a simulator first,
+with `xcrun simctl boot "<device name>"` (`xcrun simctl list devices` lists the names) or by
+opening Simulator.app. Then install and launch the app with
 `xcrun simctl install booted <path to the .app>` and
-`xcrun simctl launch booted io.github.whalecoderz.nakamaexample`, or open the project in Xcode and
+`xcrun simctl launch booted io.github.whalecoderz.nakamaexample`. Or open the project in Xcode and
 run the `nakama_mobile_example` scheme.
 
 The simulator shares the Mac's network, so the default `NAKAMA_HOST` of `127.0.0.1` reaches a
@@ -255,6 +257,24 @@ ATS does not bind it, just as Android's network security config does not. Do not
 setting to keep traffic encrypted. For any server that is not on your local network, use SSL
 (`NAKAMA_SSL=true`).
 
+## Troubleshooting
+
+If the screen stays at `logging in`, or at `logged in as <user id>` without `socket connected`, the
+first login or the first socket connect failed. The app shows no status line for that, so look in
+the log for a line with `login failed:` or `socket connect failed:`. The log is the terminal on
+the desktop, logcat on Android (the `adb logcat` command in [Read the logs](#read-the-logs),
+without the `grep`), and the Xcode console on iOS. The usual causes:
+
+- the server is not running: start it with
+  `docker compose -f tests/server/docker-compose.yml up -d --wait`;
+- the app was built with a wrong `NAKAMA_HOST`: the address is fixed when the app is built, so
+  rebuild after you change it (see [Point the app at a server](#point-the-app-at-a-server));
+- on an Android phone, the port is not forwarded: run `adb reverse tcp:7350 tcp:7350`;
+- on iOS, the Local Network permission was denied: allow it for the app in the Settings app.
+
+The app does not retry the first login or the first socket connect. Relaunch it after you fix the
+cause.
+
 ## Credits
 
 The app setup in `src/lib.rs` and `src/main.rs` follows Bevy's mobile example
@@ -263,10 +283,13 @@ by the Bevy contributors, under MIT OR Apache-2.0.
 
 The Android project in `android/` is adapted from Bevy's
 [`examples/mobile/android_example`](https://github.com/bevyengine/bevy/tree/v0.20.1/examples/mobile/android_example)
-at v0.20.1, by the Bevy contributors, under MIT OR Apache-2.0: its Gradle files, the Gradle
-wrapper, `AndroidManifest.xml` and `MainActivity.java`. The changes are the application id and
-library name, the `x86_64` ABI for the emulator, the `INTERNET` permission, the network security
-config, and no launcher icon or asset folders, because the app ships no assets.
+at v0.20.1, by the Bevy contributors, under MIT OR Apache-2.0: its Gradle files,
+`AndroidManifest.xml` and `MainActivity.java`. The changes are the application id and library
+name, the `x86_64` ABI for the emulator, the `INTERNET` permission, the network security config,
+and no launcher icon or asset folders, because the app ships no assets.
+
+The Gradle wrapper in `android/` (`gradlew`, `gradlew.bat` and `gradle/wrapper/gradle-wrapper.jar`)
+came with Bevy's example, but it is by the Gradle authors, under the Apache License 2.0 only.
 
 The iOS project in `ios/` is adapted from Bevy's
 [`examples/mobile`](https://github.com/bevyengine/bevy/tree/v0.20.1/examples/mobile) at v0.20.1,
