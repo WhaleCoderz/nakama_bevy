@@ -3,6 +3,7 @@
 mod codegen;
 mod commits;
 mod coverage;
+mod example_build;
 mod itest;
 mod parity;
 mod routes_gen;

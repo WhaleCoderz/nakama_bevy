@@ -1,9 +1,11 @@
 //! `cargo xtask itest`: run the `#[ignore]`d integration tests against a
 //! Dockerised Nakama server, always tearing the server down afterwards.
 
+use std::path::Path;
 use std::process::{Child, Command, ExitCode, ExitStatus};
 use std::time::{Duration, Instant};
 
+use crate::example_build::build_examples;
 use crate::server::with_server;
 
 const EXAMPLE_TIMEOUT: Duration = Duration::from_secs(60);
@@ -29,10 +31,10 @@ fn wait_with_timeout(child: &mut Child, timeout: Duration) -> std::io::Result<Ex
     }
 }
 
-/// Runs the example `name` against the live server, bounded by a timeout.
-fn run_example(name: &str) -> Result<(), String> {
-    let mut child = Command::new("cargo")
-        .args(["run", "-p", "bevy_nakama", "--example", name])
+/// Runs one prebuilt example executable against the live server, bounded by
+/// a timeout that covers execution only.
+fn run_example(name: &str, exe: &Path) -> Result<(), String> {
+    let mut child = Command::new(exe)
         .spawn()
         .map_err(|e| format!("failed to run the {name} example: {e}"))?;
     match wait_with_timeout(&mut child, EXAMPLE_TIMEOUT) {
@@ -42,9 +44,12 @@ fn run_example(name: &str) -> Result<(), String> {
     }
 }
 
-/// Runs every example in order, stopping at the first failure.
+/// Builds every example untimed, then runs each in order, stopping at the
+/// first failure.
 fn run_examples() -> Result<(), String> {
-    EXAMPLES.iter().try_for_each(|name| run_example(name))
+    build_examples(&EXAMPLES)?
+        .iter()
+        .try_for_each(|(name, exe)| run_example(name, exe))
 }
 
 pub fn run(test_args: &[String]) -> ExitCode {
