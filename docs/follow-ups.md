@@ -49,7 +49,7 @@ Open items from the reviews of the phases so far, from phase 1 to phase 4b (frie
 ## Phase 5 (mobile)
 
 - The resume ping is verified on the Android emulator. Check it on a real Android phone and an iOS device.
-- No log-capture test covers the socket's 401 → refresh → retry path. Add a connect with a stale token to `tests/realtime_logs.rs::token_never_logged`.
+- No log-capture test covers the socket's 401 → refresh → retry path. Add a connect with a stale token to `crates/nakama-client/tests/realtime_logs.rs::token_never_logged`.
 - With the heartbeat on, a game that always has a request pending never sees `SocketDisconnected`, because pending requests hold the ping (ruling R4). Mitigation: send a ping as soon as a request times out, so that repeated timeouts end in a 4000 failure.
 - Socket tests still missing: a stalled `Request` write, and a stall with the heartbeat on; a 401 right after the pre-connect refresh, with exactly one `Connected`; a live assertion of exactly one `session_refreshed`; a Bevy `SessionRefreshed` test for a refresh on the socket path; an undecodable frame restarting the receive clock; a receive-only test run through to failure; a socket-side test for `SessionExpired` on connect.
 - `socket/driver_tests.rs`: `h.at(5_100)` in `streaming_sends_without_replies_still_ping` runs when the clock is already at 9 000 ms, so it does nothing. `recent_send_postpones_the_ping` sends and receives at 4 000 ms, and a send alone does not postpone the ping, so its name is misleading.
@@ -58,8 +58,17 @@ Open items from the reviews of the phases so far, from phase 1 to phase 4b (frie
 - CI: `mobile-android` should narrow its free-disk step to `$AGENT_TOOLSDIRECTORY/CodeQL`, so that setup-java keeps its cached JDK, and fix the step's comment. `mobile-ios` builds the example cold on every run. Check the size of the `mobile-android` rust-cache entry against the repository's 10 GB cache quota.
 - Docs: the 401 rules are restated in guide chapters 2, 3 and 6 and in the nakama-client crate docs. Make chapters 3 and 6 point to chapter 2.
 - The workspace `Cargo.lock` pins `pin-project-lite 0.2.18`, which is yanked; `cargo deny check` warns about it.
+- Before merge: `crates/bevy_nakama/guide/04-mobile.md` (around "Skip a disconnect the game made itself") should say that a `disconnect` while the socket is down or still connecting fails with `NotConnected` and emits nothing. A game that can go offline on purpose must therefore also stop its own retry.
+- Before merge: `examples/mobile/src/reconnect.rs` module doc calls `SessionExpired` "the server rejected the session", but the client detects it without asking the server. `crates/nakama-client/src/socket/heartbeat.rs` still says "Idle time before a ping", which predates the receive-idle model.
+- Before merge: once CI's `mobile-ios` log is available, settle the example README's `x86_64-apple-ios` ("Intel Mac only") wording from its `lipo -info` line, and check the log for an Xcode deployment-target warning.
 
 ## Before the first crates.io release
+
+- Make the repository public before publishing. The rustdoc and the guide link to files under `github.com/WhaleCoderz/nakama_bevy/blob/main/`, and those links fail on docs.rs while the repository is private.
+- Add crates.io metadata to both crates' `Cargo.toml`: `keywords`, `categories`, `readme` and `documentation`. Today only `description` and `repository` are set.
+- Set up release-plz (spec §6), which writes the `CHANGELOG.md` neither crate has yet.
+- Read the rendered rustdoc (`cargo doc --open`) for both crates, and docs.rs after the first publish. Until now, reviews have read the Markdown sources only.
+- Optional: add a short example to the most-used `Client` methods. Today only the crate-level quickstart has one, and the guide and examples cover the main flows.
 
 - Add a contact method to `CODE_OF_CONDUCT.md`. Its placeholder reads `[maintainer: add a contact method before the first release]`.
 - Enable GitHub private vulnerability reporting, which `SECURITY.md` points to.
