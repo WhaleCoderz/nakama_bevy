@@ -49,6 +49,15 @@ Open items from the reviews of the phases so far, from phase 1 to phase 4b (frie
 ## Phase 5 (mobile)
 
 - The resume ping is verified on the Android emulator. Check it on a real Android phone and an iOS device.
+- No log-capture test covers the socket's 401 → refresh → retry path. Add a connect with a stale token to `tests/realtime_logs.rs::token_never_logged`.
+- With the heartbeat on, a game that always has a request pending never sees `SocketDisconnected`, because pending requests hold the ping (ruling R4). Mitigation: send a ping as soon as a request times out, so that repeated timeouts end in a 4000 failure.
+- Socket tests still missing: a stalled `Request` write, and a stall with the heartbeat on; a 401 right after the pre-connect refresh, with exactly one `Connected`; a live assertion of exactly one `session_refreshed`; a Bevy `SessionRefreshed` test for a refresh on the socket path; an undecodable frame restarting the receive clock; a receive-only test run through to failure; a socket-side test for `SessionExpired` on connect.
+- `socket/driver_tests.rs`: `h.at(5_100)` in `streaming_sends_without_replies_still_ping` runs when the clock is already at 9 000 ms, so it does nothing. `recent_send_postpones_the_ping` sends and receives at 4 000 ms, and a send alone does not postpone the ping, so its name is misleading.
+- Mobile example: a `SocketConnected` lost to broadcast lag would leave `Reconnect` in `Attempting`. Call `on_connected()` on an `Ok` attempt while it is still in `Attempting`.
+- iOS: the example's project points `UILaunchStoryboardName` at a `LaunchScreen` storyboard that does not exist (inherited from Bevy). Verifying the fix needs a Mac.
+- CI: `mobile-android` should narrow its free-disk step to `$AGENT_TOOLSDIRECTORY/CodeQL`, so that setup-java keeps its cached JDK, and fix the step's comment. `mobile-ios` builds the example cold on every run. Check the size of the `mobile-android` rust-cache entry against the repository's 10 GB cache quota.
+- Docs: the 401 rules are restated in guide chapters 2, 3 and 6 and in the nakama-client crate docs. Make chapters 3 and 6 point to chapter 2.
+- The workspace `Cargo.lock` pins `pin-project-lite 0.2.18`, which is yanked; `cargo deny check` warns about it.
 
 ## Before the first crates.io release
 
