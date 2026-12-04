@@ -22,7 +22,9 @@ const NEVER: Duration = Duration::from_secs(86_400 * 365 * 30);
 
 /// When the next heartbeat ping is due, and which pings await their pong.
 pub(super) struct Heartbeat {
-    /// Idle time before a ping; `None` sends no heartbeat pings.
+    /// A ping is due once this long has passed since the older of the last
+    /// frame sent and the last frame received, so a quiet send side or a quiet
+    /// receive side alone triggers it. `None` sends no heartbeat pings.
     interval: Option<Duration>,
     /// How long any ping, heartbeat or explicit, waits for its pong.
     pong_wait: Duration,

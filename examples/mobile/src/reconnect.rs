@@ -7,8 +7,10 @@
 //!
 //! It does not retry after a normal closure the app made itself (code 1000
 //! from the client's side), and it stops when an attempt fails because the
-//! server rejected the session (`SessionExpired`, or `Api` with status 401)
-//! or with `AlreadyConnected`.
+//! session cannot be refreshed or with `AlreadyConnected`. The session
+//! cannot be refreshed when the client sees that the refresh token has
+//! expired (`SessionExpired`, found without asking the server), or when the
+//! server rejects the refresh (`Api` with status 401).
 
 use crate::flow;
 use crate::status::{Status, StatusLog};

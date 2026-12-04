@@ -76,7 +76,10 @@ is the pattern to copy:
 
 1. On [`SocketDisconnected`], wait a fixed interval, 2 s in the example. Skip a disconnect the game
    made itself: `disconnect`, and dropping every handle to the socket, close it with code 1000
-   (`close_code::NORMAL_CLOSURE`) and `remote: false`.
+   (`close_code::NORMAL_CLOSURE`) and `remote: false`. A `disconnect` while the socket is already
+   down, or still connecting, fails with `NotConnected` and emits no [`SocketDisconnected`]. A
+   pending retry therefore keeps running. A game that can go offline on purpose must also stop its
+   own retry, for example with a "wants online" flag.
 2. Then call [`reconnect`](nakama_client::Socket::reconnect) through `spawn_nakama_task`. Run one
    attempt at a time: a second one would only get `AlreadyConnected`.
 3. If the attempt fails, wait the interval again and retry, except in two cases, where you stop:
