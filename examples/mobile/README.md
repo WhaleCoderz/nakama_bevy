@@ -200,7 +200,8 @@ Android application id. A build phase runs `ios/build_rust_deps.sh`, which calls
 each architecture Xcode asks for and joins the results with `lipo`. To build it you need:
 
 - the Rust targets: `rustup target add aarch64-apple-ios-sim aarch64-apple-ios`, and
-  `x86_64-apple-ios` for the simulator on an Intel Mac;
+  `x86_64-apple-ios`, which a generic simulator build needs on any Mac, because Xcode also builds
+  the x86_64 slice;
 - Xcode with its command line tools.
 
 iOS has only been built in CI. Nobody has run it on a simulator or a device yet.
