@@ -58,9 +58,6 @@ Open items from the reviews of the phases so far, from phase 1 to phase 4b (frie
 - CI: `mobile-android` should narrow its free-disk step to `$AGENT_TOOLSDIRECTORY/CodeQL`, so that setup-java keeps its cached JDK, and fix the step's comment. `mobile-ios` builds the example cold on every run. Check the size of the `mobile-android` rust-cache entry against the repository's 10 GB cache quota.
 - Docs: the 401 rules are restated in guide chapters 2, 3 and 6 and in the nakama-client crate docs. Make chapters 3 and 6 point to chapter 2.
 - The workspace `Cargo.lock` pins `pin-project-lite 0.2.18`, which is yanked; `cargo deny check` warns about it.
-- Before merge: `crates/bevy_nakama/guide/04-mobile.md` (around "Skip a disconnect the game made itself") should say that a `disconnect` while the socket is down or still connecting fails with `NotConnected` and emits nothing. A game that can go offline on purpose must therefore also stop its own retry.
-- Before merge: `examples/mobile/src/reconnect.rs` module doc calls `SessionExpired` "the server rejected the session", but the client detects it without asking the server. `crates/nakama-client/src/socket/heartbeat.rs` still says "Idle time before a ping", which predates the receive-idle model.
-- Before merge: once CI's `mobile-ios` log is available, settle the example README's `x86_64-apple-ios` ("Intel Mac only") wording from its `lipo -info` line, and check the log for an Xcode deployment-target warning.
 
 ## Before the first crates.io release
 
