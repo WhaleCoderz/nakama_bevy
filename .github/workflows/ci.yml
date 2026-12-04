@@ -74,11 +74,12 @@ jobs:
 
   integration:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      # Runs the ignored integration tests, then the desktop login example, against one server.
+      # Runs the ignored integration tests, then the login, realtime_match and realtime_chat examples, against one server.
       - run: cargo xtask itest
 
   deny:
@@ -141,7 +142,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: rustup target add aarch64-apple-ios
       - run: cargo build --target aarch64-apple-ios -p nakama-client -p bevy_nakama
-      # A generic simulator build may set ARCHS to both arm64 and x86_64.
+      # A generic simulator build asks for both arm64 and x86_64, even on an Apple Silicon runner (the lipo step below printed both).
       - run: rustup target add aarch64-apple-ios-sim x86_64-apple-ios
       - run: xcodebuild -project examples/mobile/ios/nakama_mobile_example.xcodeproj -scheme nakama_mobile_example -configuration Debug -sdk iphonesimulator -derivedDataPath examples/mobile/ios/build CODE_SIGNING_ALLOWED=NO
       # Shows which simulator architectures the build produced.

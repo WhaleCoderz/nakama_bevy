@@ -25,7 +25,7 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
-cargo xtask itest        # ignored integration tests + login example; needs Docker
+cargo xtask itest        # ignored integration tests + 3 examples; needs Docker
 cargo xtask codegen      # regenerate src/generated/
 cargo xtask parity       # PARITY.md must match the protos
 cargo deny check         # CI-enforced
