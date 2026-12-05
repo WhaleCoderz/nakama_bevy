@@ -1,6 +1,6 @@
 # Pre-0.1.0 public API decisions — design
 
-- Status: approved by the maintainer on 2026-12-05.
+- Status: approved by the maintainer on 2026-12-05, amended the same day (the response-side `state()` accessors, item 4).
 - Parent spec: `docs/superpowers/specs/2026-11-26-nakama-bevy-design.md`.
 - Follow-ups in scope (`docs/follow-ups.md`): the three API items in the pre-release list (`#[non_exhaustive]`, the Bevy `MatchmakerMatched` name, the `list_parties` cursor), the `list_group_users` banned-state item, and the raw store code item.
 
@@ -15,14 +15,13 @@ Each item was decided with the maintainer on 2026-12-05.
 **Goals**
 
 - **G1.** Mark `Frame`, `ConnectRequest`, `ChannelType`, `StoragePermissionRead` and `StoragePermissionWrite` `#[non_exhaustive]`.
-- **G2.** Replace the generated `State` filters of `list_group_users` and `list_user_groups` with one crate-owned `#[non_exhaustive]` enum, `GroupMemberState`, that adds `Banned`.
+- **G2.** Replace the generated `State` filters of `list_group_users` and `list_user_groups` with one crate-owned `#[non_exhaustive]` enum, `GroupMemberState`, that adds `Banned`. The response accessors `GroupUser::state()` and `UserGroup::state()` return it too.
 - **G3.** Record the items decided as "no change" (the `MatchmakerMatched` name, the `list_parties` signature) and the item deferred (the raw store code), so `docs/follow-ups.md` no longer lists them as open.
 
 **Non-goals.** Each can be added in a 0.1.x release without breaking callers.
 
 - A typed `list_parties` pager that keeps the cursor with its `limit`, `open` and `query`. It would be a new method next to `list_parties`.
 - An accessor for the raw store code of a validated purchase or subscription. The generated `store` fields are `i32`, so a later decode change can keep the number without changing any type.
-- Reading a response row's state as `GroupMemberState` (a `TryFrom<i32>`).
 - A public constructor for `ConnectRequest`.
 
 **Anti-goals**
@@ -55,6 +54,8 @@ The `AGENTS.md` rules and definition of done apply: test first, coverage at leas
 - *Rejected: `Option<i32>`, as in the proto.* Callers would pass bare numbers, and a wrong one would only show up as a 400 from the server.
 - *Rejected: keep the generated enums.* Banned users would stay out of reach until a breaking release.
 - *Rejected: a second filter type without `Banned` for `list_user_groups`.* It would add a public type to hide a value the server accepts.
+- *Chosen: `GroupUser::state()` and `UserGroup::state()` return `Option<GroupMemberState>`.* Both accessors already exist and return the generated enums, so a banned row (state 4) reads as `None`, as if its state were unknown. Changing their return type after 0.1.0 would break callers.
+- *Rejected: keep the accessors and add a second one later.* That leaves two accessors for the same field, and the obvious one keeps answering `None` for a banned row.
 
 **Item 5: the raw store code.** Deferred, not designed here (see the non-goals). It stays in `docs/follow-ups.md`.
 
@@ -89,14 +90,16 @@ impl From<GroupMemberState> for i32 { /* the discriminant */ }
 ```
 
 - It is exported from `nakama_client::api`, next to `StoragePermissionRead` and `StoragePermissionWrite`, the crate's other typed versions of proto `Int32Value` fields.
+- `GroupUser::state()` and `UserGroup::state()` return `Option<GroupMemberState>`: `None` when the server sent no state or a number this client does not know, as `StorageObject::permission_read()` does. The number-to-variant mapping stays crate-private, so no public `TryFrom<i32>` is added.
 - `list_group_users` and `list_user_groups` take `state: Option<GroupMemberState>` and send it as its number. The other parameters do not change.
 - Both methods' rustdoc says that `None` lists every state except `Banned`.
   - `list_group_users`: `Banned` lists the group's banned users.
   - `list_user_groups`: `Banned` lists nothing in Nakama 3.42, because the server stores a ban only on the group's side.
 - Tests:
   - unit: both methods send `state=4` for `Banned`, and each other variant as its number;
+  - unit: both accessors map 0 to 4 to their variants, and an absent state or 5 to `None`;
   - live, after `ban_group_users`:
-    - `list_group_users` with `Banned` lists the banned user with state 4, and with `None` does not list them;
+    - `list_group_users` with `Banned` lists the banned user, whose `state()` is `Some(GroupMemberState::Banned)`, and with `None` does not list them;
     - `list_user_groups` for that user lists nothing, with `Banned` and with `None`;
   - the existing tests and `tests/common` move from `group_user::State` and `user_group::State` to `GroupMemberState`.
 
