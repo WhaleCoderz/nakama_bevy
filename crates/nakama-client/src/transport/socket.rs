@@ -12,7 +12,12 @@ use std::time::Duration;
 /// One WebSocket frame, as seen by the realtime socket.
 ///
 /// `Debug` is safe to log: a frame never holds the socket URL or token.
+///
+/// This enum is `#[non_exhaustive]`: a `match` needs a wildcard arm, because a minor release
+/// may add variants. A transport's sink that is handed a variant it does not support returns
+/// `Error::Transport`, as for any other write failure.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Frame {
     /// A text frame. Carries one JSON envelope.
     Text(String),
@@ -40,7 +45,11 @@ pub type ConnectFuture =
 ///
 /// `Debug` prints the URL without its query string, because the query holds the
 /// session token.
+///
+/// The socket builds this request and a transport only reads it, and a minor release may add
+/// fields, so the struct is `#[non_exhaustive]`.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct ConnectRequest {
     /// Absolute `ws://` or `wss://` URL, including the token in its query.
     pub url: String,

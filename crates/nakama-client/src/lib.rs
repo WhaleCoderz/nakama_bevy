@@ -75,6 +75,8 @@ pub mod api;
 mod client;
 pub mod config;
 pub mod error;
+#[cfg(doctest)]
+mod non_exhaustive_pins;
 pub mod realtime;
 pub(crate) mod routes;
 pub(crate) mod runtime;

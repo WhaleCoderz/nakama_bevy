@@ -16,6 +16,7 @@ use std::future::Future;
 
 /// The kind of chat channel to join.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ChannelType {
     /// A named room anyone can join.
     Room,

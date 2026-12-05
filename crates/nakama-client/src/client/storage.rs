@@ -10,6 +10,7 @@ use std::future::Future;
 /// Who may read a storage object. Pass `Some(value.into())` as
 /// `WriteStorageObject::permission_read`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum StoragePermissionRead {
     /// Only the server runtime can read the object.
     NoRead = 0,
@@ -22,6 +23,7 @@ pub enum StoragePermissionRead {
 /// Who may write a storage object. Pass `Some(value.into())` as
 /// `WriteStorageObject::permission_write`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum StoragePermissionWrite {
     /// Only the server runtime can write the object.
     NoWrite = 0,
