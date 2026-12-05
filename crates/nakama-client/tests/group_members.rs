@@ -292,6 +292,17 @@ async fn ban_group_users_bans_every_user_of_one_call() {
     assert!(!default_ids.contains(&mid) && !default_ids.contains(&nid));
     let still = page(&client, &s, &id, Some(100), banned, None).await;
     assert_eq!(sorted_ids(still), want);
+
+    // The same list again is accepted and changes nothing.
+    client
+        .ban_group_users(&s, &id, &[mid.as_str(), nid.as_str()])
+        .await
+        .unwrap();
+    let again = page(&client, &s, &id, Some(100), banned, None).await;
+    assert_eq!(sorted_ids(again), want);
+    let default = page(&client, &s, &id, Some(100), None, None).await;
+    let default_ids = sorted_ids(default);
+    assert!(!default_ids.contains(&mid) && !default_ids.contains(&nid));
 }
 
 #[tokio::test]

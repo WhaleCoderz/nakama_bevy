@@ -38,8 +38,9 @@
 //!
 //! ```
 //! use nakama_client::transport::ConnectRequest;
+//! use std::time::Duration;
 //! fn f(r: &ConnectRequest) {
-//!     let _ = (&r.url, r.tls.is_none(), r.timeout);
+//!     let _: (&String, &Option<_>, Duration) = (&r.url, &r.tls, r.timeout);
 //! }
 //! ```
 //!

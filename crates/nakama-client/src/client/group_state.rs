@@ -1,14 +1,16 @@
-//! The role of a user in a group, as a filter and as a value.
+//! The state of a user in a group, as a filter and as a value.
 
 use crate::api;
 
-/// A user's role in a group.
+/// A user's state in a group.
 ///
 /// It is the `state` filter of [`Client::list_group_users`] and
-/// [`Client::list_user_groups`], and the value of `GroupUser::state()` and
-/// `UserGroup::state()`.
+/// [`Client::list_user_groups`], and the value of [`GroupUser::state()`] and
+/// [`UserGroup::state()`].
 ///
 /// [`Client::list_group_users`]: crate::Client::list_group_users
+/// [`GroupUser::state()`]: crate::api::group_user_list::GroupUser::state
+/// [`UserGroup::state()`]: crate::api::user_group_list::UserGroup::state
 /// [`Client::list_user_groups`]: crate::Client::list_user_groups
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -21,10 +23,10 @@ pub enum GroupMemberState {
     Member = 2,
     /// Asked to join a closed group and waits for an admin to accept.
     JoinRequest = 3,
-    /// Banned from the group. Only the group's side of the relation keeps
-    /// it. A banned user shows in the group's member list only with the
-    /// `Banned` filter, never in the default list, and never in the user's
-    /// own group list.
+    /// Banned from the group. In Nakama 3.42 only the group records a ban: a
+    /// banned user shows in the group's member list only with the `Banned`
+    /// filter, never in the default list, and never in the user's own group
+    /// list.
     Banned = 4,
 }
 
@@ -50,7 +52,7 @@ impl GroupMemberState {
 }
 
 impl api::group_user_list::GroupUser {
-    /// The member's role, or `None` when the server sent none or a value this
+    /// The member's state, or `None` when the server sent none or a value this
     /// client does not know.
     pub fn state(&self) -> Option<GroupMemberState> {
         GroupMemberState::from_number(self.state?)
@@ -58,7 +60,7 @@ impl api::group_user_list::GroupUser {
 }
 
 impl api::user_group_list::UserGroup {
-    /// The user's role in the group, or `None` when the server sent none or a
+    /// The user's state in the group, or `None` when the server sent none or a
     /// value this client does not know.
     pub fn state(&self) -> Option<GroupMemberState> {
         GroupMemberState::from_number(self.state?)

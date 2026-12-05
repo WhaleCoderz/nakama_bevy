@@ -5,6 +5,12 @@
 //! An optional proto field (a `google.protobuf` wrapper or a proto3 `optional`)
 //! is an `Option<T>`, and `None` means "not sent". `Some(0)`, `Some(false)` and
 //! `Some("")` are sent.
+//!
+//! The generated `group_user_list::group_user::State` and
+//! `user_group_list::user_group::State` stay public here, but no method takes
+//! them: use [`GroupMemberState`] for a group member's state, and
+//! [`StoragePermissionRead`] and [`StoragePermissionWrite`] for storage
+//! permissions.
 
 #![allow(missing_docs, clippy::all)]
 

@@ -107,8 +107,13 @@ impl Client {
     /// Bans users from a group.
     ///
     /// Sends one request per user, in the order of `user_ids`, and stops at
-    /// the first error: the users before it stay banned and the rest are not
-    /// banned. An empty `user_ids` sends one request with no query key.
+    /// the first error, which it returns: the users before it stay banned,
+    /// and no request is sent for the users after it. After an error that is
+    /// not the server's answer, such as [`Error::Timeout`] or
+    /// [`Error::Transport`], the user whose request failed may be banned too.
+    /// An empty `user_ids` sends one request with no query key. Calling it
+    /// again with the same list is safe: banning a user who is already banned
+    /// is accepted and changes nothing.
     ///
     /// Checked against Nakama 3.42:
     /// - a superadmin or an admin may ban, and anyone else gets 404
