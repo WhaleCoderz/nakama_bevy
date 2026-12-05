@@ -1,6 +1,6 @@
 # nakama_bevy
 
-<!-- crates.io renders this file for both crates. Start links to repository files with `/`, so they resolve from the repository root there and on GitHub. -->
+<!-- crates.io renders this file for both crates. Start links to repository files with `/`, so they resolve from the repository root there and on GitHub. `cargo xtask package` checks it. -->
 
 An **unofficial** Nakama game-server client for [Bevy](https://bevy.org), made of two crates:
 

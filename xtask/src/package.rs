@@ -1,6 +1,9 @@
 //! `cargo xtask package`: package the published crates as crates.io gets them, and check that
-//! every package ships its README, both license texts and the NOTICE.
+//! every package ships its README, both license texts and the NOTICE, and that the README's
+//! links still work on crates.io.
 
+use std::fs;
+use std::path::Path;
 use std::process::{Command, ExitCode};
 
 /// The crates published to crates.io.
@@ -19,6 +22,36 @@ fn missing<'a>(listing: &str, required: &[&'a str]) -> Vec<&'a str> {
         .copied()
         .filter(|file| !listing.lines().any(|line| line == *file))
         .collect()
+}
+
+/// Returns the inline Markdown link targets in `readme` that name a repository file by a
+/// relative path. crates.io renders the root README for both crates and resolves such a link
+/// from the crate's own directory, so it breaks there.
+fn relative_links(readme: &str) -> Vec<&str> {
+    const ROOTED: [&str; 5] = ["/", "#", "https://", "http://", "mailto:"];
+    readme
+        .split("](")
+        .skip(1)
+        .filter_map(|rest| rest.split_once(')').map(|(target, _)| target))
+        .filter(|target| !ROOTED.iter().any(|prefix| target.starts_with(prefix)))
+        .collect()
+}
+
+/// Checks the workspace README, and prints each link that would break on crates.io.
+fn readme_links_rooted() -> bool {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../README.md");
+    let readme = match fs::read_to_string(&path) {
+        Ok(readme) => readme,
+        Err(e) => {
+            eprintln!("failed to read {}: {e}", path.display());
+            return false;
+        }
+    };
+    let relative = relative_links(&readme);
+    for target in &relative {
+        eprintln!("README.md links to `{target}`: start it with `/` so it works on crates.io");
+    }
+    relative.is_empty()
 }
 
 /// Runs `cargo package --list` for one crate and returns its file list.
@@ -58,10 +91,13 @@ fn required_files_present(extra_args: &[String]) -> bool {
     all_present
 }
 
-/// Checks the file lists first, since that is quick, then builds and verifies the packages.
+/// Checks the README links and the file lists first, since that is quick, then builds and
+/// verifies the packages.
 /// Extra arguments, such as `--allow-dirty`, go to every `cargo package` call.
 pub fn run(extra_args: &[String]) -> ExitCode {
-    if !required_files_present(extra_args) {
+    // Run both checks, so that one run reports every problem.
+    let links_ok = readme_links_rooted();
+    if !(required_files_present(extra_args) && links_ok) {
         return ExitCode::FAILURE;
     }
     let mut package = Command::new("cargo");
@@ -83,7 +119,7 @@ pub fn run(extra_args: &[String]) -> ExitCode {
 mod tests {
     use super::*;
 
-    const REQUIRED: [&str; 4] = ["README.md", "LICENSE-MIT", "LICENSE-APACHE", "NOTICE"];
+    const REQUIRED: [&str; 4] = REQUIRED_FILES;
 
     #[test]
     fn complete_listing_misses_nothing() {
@@ -108,6 +144,22 @@ mod tests {
         assert_eq!(
             missing(listing, &REQUIRED),
             vec!["README.md", "LICENSE-MIT"]
+        );
+    }
+
+    #[test]
+    fn rooted_anchor_and_web_links_pass() {
+        let readme = "[a](/PARITY.md) [b](#tls) [c](https://bevy.org) [d](http://x.y) \
+                      [e](mailto:a@b.c) [f](/crates/x.rs \"title\")";
+        assert!(relative_links(readme).is_empty());
+    }
+
+    #[test]
+    fn reports_each_relative_link() {
+        let readme = "See [p](PARITY.md), [g](./guide.md) and [u](../up.md).\n[ok](/SECURITY.md)";
+        assert_eq!(
+            relative_links(readme),
+            vec!["PARITY.md", "./guide.md", "../up.md"]
         );
     }
 }

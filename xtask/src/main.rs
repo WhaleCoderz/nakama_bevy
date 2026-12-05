@@ -12,7 +12,7 @@ mod server;
 
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: cargo xtask <subcommand>\n\nsubcommands:\n  codegen    regenerate protocol types and the REST route table\n  itest      run ignored integration tests against a Dockerised Nakama server\n  coverage   run the line-coverage gate (cargo-llvm-cov) against the Dockerised server\n  commits    lint commit subjects in <base-ref>..HEAD as conventional commits\n  package    package the published crates and check that each ships its README, licenses and NOTICE\n  parity     check PARITY.md against the protocol definitions (--write-missing appends todo rows)";
+const USAGE: &str = "usage: cargo xtask <subcommand>\n\nsubcommands:\n  codegen    regenerate protocol types and the REST route table\n  itest      run ignored integration tests against a Dockerised Nakama server\n  coverage   run the line-coverage gate (cargo-llvm-cov) against the Dockerised server\n  commits    lint commit subjects in <base-ref>..HEAD as conventional commits\n  package    package the published crates, check their README, licenses and NOTICE, and the README links\n  parity     check PARITY.md against the protocol definitions (--write-missing appends todo rows)";
 
 fn main() -> ExitCode {
     match std::env::args().nth(1).as_deref() {

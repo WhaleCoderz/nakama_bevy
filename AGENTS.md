@@ -31,7 +31,7 @@ cargo xtask parity       # PARITY.md must match the protos
 cargo deny check         # CI-enforced
 cargo xtask coverage     # CI-enforced; starts the test server, then runs cargo llvm-cov (>= 80% lines, excluding src/generated/ and xtask/)
 cargo xtask commits <base>   # lint commit subjects in <base>..HEAD, e.g. `main`; CI-enforced on PRs
-cargo xtask package      # CI-enforced; packages and verifies both crates, and fails if a package lacks its README, licenses or NOTICE. Add --allow-dirty with uncommitted changes
+cargo xtask package      # CI-enforced; packages and verifies both crates, and fails if a package lacks its README, licenses or NOTICE, or a README link does not start with `/`. Add --allow-dirty with uncommitted changes
 ```
 
 The mobile example in `examples/mobile/` is excluded from the workspace, so it has its own checks:

@@ -79,8 +79,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       # Packages and verifies both crates as crates.io would get them. Fails if a package leaves out
-      # its README, LICENSE-MIT, LICENSE-APACHE or NOTICE.
-      - run: cargo xtask package
+      # its README, LICENSE-MIT, LICENSE-APACHE or NOTICE, or if a README link would break on crates.io.
+      - run: cargo xtask package --locked
 
   integration:
     runs-on: ubuntu-latest
