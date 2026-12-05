@@ -37,7 +37,7 @@ Open items from the reviews of the phases so far, from phase 1 to phase 4b (frie
 ## Phase 4b leftovers (purchases, subscriptions)
 
 - Draft the upstream issue for the maintainer to file: `ValidatedPurchase.store` and `ValidatedSubscription.store` are typed as the closed `StoreProvider` enum, which has 5 values, yet the field is documented to carry a runtime IAP provider's code (`proto/api/api.proto:1349` and `:1426`), and 3.42 emits codes up to the int16 range (v3.42.0 `server/iap_provider_registry.go:64-69`). Live, the test provider sends `"store":100`. A client with a closed enum loses the code; this client decodes it to 0, `APPLE_APP_STORE`. The client rustdoc already pins it and tells callers to read `provider`. Suggested fix: an `int32` field, or a separate `store_code`.
-- Consider a non-breaking accessor that exposes the raw store code of a validated purchase or subscription before 1.0. It would also cover a subscription whose provider is no longer registered: it comes back with an empty `provider` and `store` 0, so it cannot be told apart from an App Store row (v3.42.0 `server/core_subscription.go:242`, `:762`).
+- Consider a non-breaking accessor that exposes the raw store code of a validated purchase or subscription. It would also cover a subscription whose provider is no longer registered: it comes back with an empty `provider` and `store` 0, so it cannot be told apart from an App Store row (v3.42.0 `server/core_subscription.go:242`, `:762`). The generated `store` fields are `i32`, so keeping the number at decode changes no type.
 - Draft the upstream issue for the maintainer to file: the 3.42 `ListSubscriptions` error says `Invalid limit - limit must be between 1 and 1000.`, while the handler enforces 1-100 (v3.42.0 `server/api_subscription.go:224-225`). The client rustdoc already pins it.
 - Draft the upstream issue for the maintainer to file: `ListSubscriptions` returns `ErrSubscriptionsListInvalidCursor` without a gRPC status (v3.42.0 `server/api_subscription.go:230-233`, `server/core_subscription.go:47`), so a malformed cursor gets 500 `Unknown` `subscriptions list cursor invalid` instead of 400. The client rustdoc already pins it.
 - Draft the upstream issue for the maintainer to file: stored subscriptions double-encode `raw_response` and `raw_notification`. `upsertSubscription` stores `to_jsonb(text)`, which is a JSON string (v3.42.0 `server/core_subscription.go:888`, `:896-897`), while purchases cast to `::jsonb` (v3.42.0 `server/core_purchase.go:1051`). As a result, `provider_response` differs between `persist` true and false, and an absent notification reads as `"\"{}\""`.
@@ -64,8 +64,6 @@ Open items from the reviews of the phases so far, from phase 1 to phase 4b (frie
 - Read the rendered rustdoc (`cargo doc --open`) for both crates, and docs.rs after the first publish. Until now, reviews have read the Markdown sources only.
 - Optional: add a short example to the most-used `Client` methods. Today only the crate-level quickstart has one, and the guide and examples cover the main flows.
 
-- Decide whether to rename the Bevy `MatchmakerMatched` message so it matches its siblings' suffix style.
-- Consider a typed `list_parties` cursor that carries its own `limit`, `open` and `query`, so a mismatched reuse cannot happen through this crate.
 - Verify the socket's dial race on Windows and macOS.
 
 ## xtask (low priority)
@@ -82,6 +80,7 @@ Open items from the reviews of the phases so far, from phase 1 to phase 4b (frie
 - Consider `clippy::too_many_lines` with `too-many-lines-threshold = 50` in `clippy.toml`, to enforce the function-length rule mechanically.
 - Move `unexpected` and `message_name` out of `socket/matches.rs`, now that chat and party use them too.
 - Nakama `master` fixed the `list_parties` cursor `open` check after 3.42.0 (heroiclabs/nakama#2605). Once a release includes it, bump `tests/server` and revisit the `list_parties` rustdoc warning.
+- Consider a typed `list_parties` pager, as a new method next to `list_parties`, that keeps the cursor with its `limit`, `open` and `query`. It adds to the API without breaking it.
 - `tests/socket_config.rs` `accept()` and `read()` have no timeout.
 - Live pins still missing:
   - `count_multiple` sent live;
