@@ -13,8 +13,7 @@ use crate::api;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum GroupMemberState {
-    /// The group's creator, or a user promoted to the same level. A group
-    /// keeps at least one.
+    /// The group's creator, or a user promoted to the same level.
     Superadmin = 0,
     /// May manage members and edit the group.
     Admin = 1,
