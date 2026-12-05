@@ -60,13 +60,11 @@ Open items from the reviews of the phases so far, from phase 1 to phase 4b (frie
 
 ## Before the first crates.io release
 
-- Make the repository public before publishing. The rustdoc and the guide link to files under `github.com/WhaleCoderz/nakama_bevy/blob/main/`, and those links fail on docs.rs while the repository is private.
 - Set up release-plz (spec §6), which writes the `CHANGELOG.md` neither crate has yet.
 - Read the rendered rustdoc (`cargo doc --open`) for both crates, and docs.rs after the first publish. Until now, reviews have read the Markdown sources only.
 - Optional: add a short example to the most-used `Client` methods. Today only the crate-level quickstart has one, and the guide and examples cover the main flows.
 
 - Add a contact method to `CODE_OF_CONDUCT.md`. Its placeholder reads `[maintainer: add a contact method before the first release]`.
-- Enable GitHub private vulnerability reporting, which `SECURITY.md` points to.
 - Decide on `#[non_exhaustive]` for `Frame`, `ConnectRequest`, `ChannelType`, `StoragePermissionRead` and `StoragePermissionWrite`.
 - Decide whether to rename the Bevy `MatchmakerMatched` message so it matches its siblings' suffix style.
 - Consider a typed `list_parties` cursor that carries its own `limit`, `open` and `query`, so a mismatched reuse cannot happen through this crate.
