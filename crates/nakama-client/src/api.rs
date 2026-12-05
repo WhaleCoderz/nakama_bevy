@@ -11,7 +11,7 @@
 include!("generated/nakama.api.rs");
 include!("generated/nakama.api.serde.rs");
 
-pub use crate::client::{StoragePermissionRead, StoragePermissionWrite};
+pub use crate::client::{GroupMemberState, StoragePermissionRead, StoragePermissionWrite};
 
 /// Hand-written `Debug` for the messages that carry a store purchase token,
 /// a raw store reply or a cursor that embeds a transaction id. Codegen skips

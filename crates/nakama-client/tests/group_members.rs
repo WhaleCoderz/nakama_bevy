@@ -8,10 +8,9 @@ mod common;
 
 use common::{
     Act, NIL_ID, NO_DELETE, NO_PERMISSION, NO_UPDATE, UNKNOWN_ID, act, client, create,
-    device_session, expect, find, invalid, not_found, rename, ugroups, unique,
+    device_session, expect, find, invalid, not_found, page, rename, ugroups, unique,
 };
-use nakama_client::api::group_user_list::group_user::State;
-use nakama_client::api::user_group_list::user_group;
+use nakama_client::api::GroupMemberState as State;
 
 #[tokio::test]
 #[ignore = "needs Nakama server: cargo xtask itest"]
@@ -25,7 +24,7 @@ async fn closed_group_join_is_a_request_accepted_by_add() {
     client.join_group(&m, &id).await.unwrap();
     expect(&client, &s, &id, &m, Some(State::JoinRequest)).await;
     let groups = ugroups(&client, &m, &m.user_id(), None, None, None).await;
-    let request = Some(user_group::State::JoinRequest);
+    let request = Some(State::JoinRequest);
     assert_eq!(groups.user_groups[0].state(), request);
     client.join_group(&m, &id).await.unwrap();
     assert_eq!(find(&client, &s, &name).await.unwrap().edge_count, 1);
@@ -199,6 +198,58 @@ async fn superadmin_kicks_and_bans_admins_and_superadmins() {
     act(&client, &s, &id, Act::Ban, &n).await.unwrap();
     expect(&client, &s, &id, &n, None).await;
     expect(&client, &s, &id, &s, Some(State::Superadmin)).await;
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
+async fn banned_users_are_listed_only_with_the_banned_filter() {
+    let client = client();
+    let (s, m) = (device_session(&client).await, device_session(&client).await);
+    let n = device_session(&client).await;
+    let id = create(&client, &s, &unique("grp"), true, 10).await;
+    client.join_group(&m, &id).await.unwrap();
+    client.join_group(&n, &id).await.unwrap();
+    act(&client, &s, &id, Act::Ban, &m).await.unwrap();
+    act(&client, &s, &id, Act::Ban, &n).await.unwrap();
+
+    let banned = Some(State::Banned);
+    let first = page(&client, &s, &id, Some(1), banned, None).await;
+    assert_eq!(first.group_users.len(), 1);
+    assert!(!first.cursor.is_empty());
+    assert_eq!(first.group_users[0].state(), banned);
+    let next = page(&client, &s, &id, Some(1), banned, Some(&first.cursor)).await;
+    assert_eq!(next.group_users.len(), 1);
+    assert_eq!(next.group_users[0].state(), banned);
+    let mut listed: Vec<String> = [&first, &next]
+        .iter()
+        .map(|p| p.group_users[0].user.as_ref().unwrap().id.clone())
+        .collect();
+    let mut want = vec![m.user_id(), n.user_id()];
+    listed.sort();
+    want.sort();
+    assert_eq!(listed, want);
+
+    expect(&client, &s, &id, &m, None).await;
+    // Nakama 3.42 stores a ban only on the group's side.
+    let uid = m.user_id();
+    assert!(
+        ugroups(&client, &m, &uid, None, banned, None)
+            .await
+            .user_groups
+            .is_empty()
+    );
+    assert!(
+        ugroups(&client, &m, &uid, None, None, None)
+            .await
+            .user_groups
+            .is_empty()
+    );
+
+    // Kicking lifts the ban.
+    act(&client, &s, &id, Act::Kick, &m).await.unwrap();
+    let left = page(&client, &s, &id, Some(100), banned, None).await;
+    assert_eq!(left.group_users.len(), 1);
+    assert_eq!(left.group_users[0].user.as_ref().unwrap().id, n.user_id());
 }
 
 #[tokio::test]

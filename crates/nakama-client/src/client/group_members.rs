@@ -1,10 +1,9 @@
 //! Group member endpoints: add, kick, ban, promote, demote and list.
 
 use super::Client;
+use super::group_state::GroupMemberState;
 use super::refresh::{bearer_call_at, bearer_call_unit_at};
 use super::request::{NO_BODY, expand_path};
-use crate::api::group_user_list::group_user;
-use crate::api::user_group_list::user_group;
 use crate::routes::Route;
 use crate::{Error, Session, api, routes};
 use std::future::Future;
@@ -190,15 +189,16 @@ impl Client {
 
     /// Lists the members of a group, a page at a time.
     ///
-    /// `state` keeps only members in that role and is sent as its number;
-    /// `None` lists every state. `cursor` is the `cursor` of an earlier page.
+    /// `state` keeps only members in that state and is sent as its number.
+    /// `None` lists every state except [`GroupMemberState::Banned`], and
+    /// `Banned` lists the group's banned users. `cursor` is the `cursor` of an
+    /// earlier page.
     ///
     /// Checked against Nakama 3.42:
     /// - any user may list a group's members, a member or not. An unknown
     ///   group lists nothing, and a malformed id gets 400
     ///   `Group ID must be a valid ID.`;
-    /// - the list holds superadmins, admins, members and join requests, not
-    ///   banned users;
+    /// - banned users are listed only with the `Banned` filter;
     /// - `limit` is 1 to 100, and anything else is refused with 400
     ///   `Invalid limit - limit must be between 1 and 100.`. With `None` the
     ///   page holds up to 100 members (from the 3.42 source). The `cursor` of
@@ -211,12 +211,12 @@ impl Client {
         session: &Session,
         group_id: &str,
         limit: Option<i32>,
-        state: Option<group_user::State>,
+        state: Option<GroupMemberState>,
         cursor: Option<&str>,
     ) -> impl Future<Output = Result<api::GroupUserList, Error>> + Send + use<> {
         let session = session.clone();
         let path = expand_path(routes::LIST_GROUP_USERS.path, &[("groupId", group_id)]);
-        let query = page_query(limit, state.map(|s| s as i32), cursor);
+        let query = page_query(limit, state.map(i32::from), cursor);
         self.run(move |inner| async move {
             let route = &routes::LIST_GROUP_USERS;
             bearer_call_at(&inner, route, &path?, &query, NO_BODY, &session).await
@@ -225,16 +225,19 @@ impl Client {
 
     /// Lists the groups a user belongs to, a page at a time.
     ///
-    /// `state` keeps only groups where the user has that role and is sent as
-    /// its number; `None` lists every state. `cursor` is the `cursor` of an
-    /// earlier page.
+    /// `state` keeps only groups where the user is in that state and is sent
+    /// as its number. `None` lists every state except
+    /// [`GroupMemberState::Banned`]. `cursor` is the `cursor` of an earlier
+    /// page.
     ///
     /// Checked against Nakama 3.42:
     /// - any user may list another user's groups. An unknown user lists
     ///   nothing;
     /// - the list holds the groups where the user is a superadmin, admin or
     ///   member, and those where they have a join request (with the
-    ///   `JoinRequest` state), not those that banned them;
+    ///   `JoinRequest` state), not those that banned them. The `Banned` filter
+    ///   lists nothing in 3.42, because the server stores a ban only on the
+    ///   group's side;
     /// - a malformed `user_id` gets 400 `Group ID must be a valid ID.`: the
     ///   server's message names a group, not a user;
     /// - `limit` is 1 to 100, and anything else is refused with 400
@@ -248,12 +251,12 @@ impl Client {
         session: &Session,
         user_id: &str,
         limit: Option<i32>,
-        state: Option<user_group::State>,
+        state: Option<GroupMemberState>,
         cursor: Option<&str>,
     ) -> impl Future<Output = Result<api::UserGroupList, Error>> + Send + use<> {
         let session = session.clone();
         let path = expand_path(routes::LIST_USER_GROUPS.path, &[("userId", user_id)]);
-        let query = page_query(limit, state.map(|s| s as i32), cursor);
+        let query = page_query(limit, state.map(i32::from), cursor);
         self.run(move |inner| async move {
             let route = &routes::LIST_USER_GROUPS;
             bearer_call_at(&inner, route, &path?, &query, NO_BODY, &session).await
@@ -261,27 +264,10 @@ impl Client {
     }
 }
 
-impl api::group_user_list::GroupUser {
-    /// The member's role, or `None` when the server sent none or a value this
-    /// client does not know.
-    pub fn state(&self) -> Option<group_user::State> {
-        group_user::State::try_from(self.state?).ok()
-    }
-}
-
-impl api::user_group_list::UserGroup {
-    /// The user's role in the group, or `None` when the server sent none or a
-    /// value this client does not know.
-    pub fn state(&self) -> Option<user_group::State> {
-        user_group::State::try_from(self.state?).ok()
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use super::GroupMemberState;
     use crate::Session;
-    use crate::api::group_user_list::{self, group_user};
-    use crate::api::user_group_list::{self, user_group};
     use crate::client::fixtures::{FAR_FUTURE, client, header};
     use crate::testing::{FakeHttpTransport, fake_jwt, json_response};
     use crate::transport::HttpMethod;
@@ -358,7 +344,7 @@ mod tests {
                 &session,
                 "g1",
                 Some(20),
-                Some(group_user::State::JoinRequest),
+                Some(GroupMemberState::JoinRequest),
                 Some("c"),
             )
             .await
@@ -374,7 +360,7 @@ mod tests {
             "got {}",
             sent.url
         );
-        assert_eq!(list.group_users[0].state(), Some(group_user::State::Admin));
+        assert_eq!(list.group_users[0].state(), Some(GroupMemberState::Admin));
     }
 
     #[tokio::test]
@@ -383,7 +369,7 @@ mod tests {
         let session = session();
 
         client(&fake)
-            .list_user_groups(&session, "u/1", None, Some(user_group::State::Member), None)
+            .list_user_groups(&session, "u/1", None, Some(GroupMemberState::Member), None)
             .await
             .unwrap();
 
@@ -398,22 +384,33 @@ mod tests {
         );
     }
 
-    #[test]
-    fn group_states_are_none_for_absent_or_unknown() {
-        let member = |state| group_user_list::GroupUser {
-            state,
-            ..Default::default()
-        };
-        let group = |state| user_group_list::UserGroup {
-            state,
-            ..Default::default()
-        };
+    #[tokio::test]
+    async fn group_lists_send_each_state_as_its_number() {
+        use GroupMemberState::*;
+        let states = [Superadmin, Admin, Member, JoinRequest, Banned];
+        for (number, state) in (0..).zip(states) {
+            let fake = FakeHttpTransport::new(|_| json_response(200, json!({})));
+            let session = session();
+            let client = client(&fake);
 
-        assert_eq!(member(None).state(), None);
-        assert_eq!(member(Some(7)).state(), None);
-        assert_eq!(member(Some(0)).state(), Some(group_user::State::Superadmin));
-        assert_eq!(group(None).state(), None);
-        assert_eq!(group(Some(7)).state(), None);
-        assert_eq!(group(Some(0)).state(), Some(user_group::State::Superadmin));
+            client
+                .list_group_users(&session, "g1", None, Some(state), None)
+                .await
+                .unwrap();
+            client
+                .list_user_groups(&session, "u1", None, Some(state), None)
+                .await
+                .unwrap();
+
+            let requests = fake.requests();
+            let users = format!("/v2/group/g1/user?state={number}");
+            let groups = format!("/v2/user/u1/group?state={number}");
+            assert!(requests[0].url.ends_with(&users), "got {}", requests[0].url);
+            assert!(
+                requests[1].url.ends_with(&groups),
+                "got {}",
+                requests[1].url
+            );
+        }
     }
 }

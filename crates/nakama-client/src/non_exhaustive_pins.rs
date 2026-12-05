@@ -115,3 +115,32 @@
 //!     }
 //! }
 //! ```
+//!
+//! `GroupMemberState`, matched without a wildcard arm.
+//!
+//! ```compile_fail
+//! use nakama_client::api::GroupMemberState;
+//! fn f(s: GroupMemberState) {
+//!     match s {
+//!         GroupMemberState::Superadmin => {}
+//!         GroupMemberState::Admin => {}
+//!         GroupMemberState::Member => {}
+//!         GroupMemberState::JoinRequest => {}
+//!         GroupMemberState::Banned => {}
+//!     }
+//! }
+//! ```
+//!
+//! ```
+//! use nakama_client::api::GroupMemberState;
+//! fn f(s: GroupMemberState) {
+//!     match s {
+//!         GroupMemberState::Superadmin => {}
+//!         GroupMemberState::Admin => {}
+//!         GroupMemberState::Member => {}
+//!         GroupMemberState::JoinRequest => {}
+//!         GroupMemberState::Banned => {}
+//!         _ => {}
+//!     }
+//! }
+//! ```
