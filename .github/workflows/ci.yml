@@ -72,6 +72,16 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo xtask parity
 
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Packages and verifies both crates as crates.io would get them. Fails if a package leaves out
+      # its README, LICENSE-MIT, LICENSE-APACHE or NOTICE.
+      - run: cargo xtask package
+
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 30
