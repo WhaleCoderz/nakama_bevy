@@ -6,6 +6,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+readme.workspace = true
+documentation = "https://docs.rs/bevy_nakama"
+keywords = ["bevy", "nakama", "gamedev", "multiplayer", "plugin"]
+categories = ["game-development", "network-programming"]
 
 [dependencies]
 nakama-client = { path = "../nakama-client", version = "0.1.0" }
