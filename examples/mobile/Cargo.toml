@@ -1,0 +1,47 @@
+[package]
+name = "nakama_mobile_example"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.97.1"
+description = "Android, iOS and desktop example app for bevy_nakama"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "nakama_mobile_example"
+crate-type = ["lib", "cdylib"]
+
+[dependencies]
+bevy_nakama = { path = "../../crates/bevy_nakama" }
+# bevy_nakama already enables `std`, `async_executor`, `multi_threaded`,
+# `bevy_log` and `bevy_window`. The rest put UI text in a window:
+# - `bevy_winit`: the window and event loop on every platform;
+# - `bevy_core_pipeline`: the 2D camera's render graph (pulls in `bevy_render`);
+# - `bevy_ui_render`: lays out and draws UI nodes (pulls in `bevy_ui`, `bevy_text`);
+# - `default_font`: an embedded font, so the app ships no assets;
+# - `x11`: the Linux desktop backend; `wayland` is left off so Linux builds
+#   need no Wayland system packages;
+# - `android-game-activity`: the Android entry point the Gradle project loads.
+bevy = { version = "0.20", default-features = false, features = [
+    "bevy_winit",
+    "bevy_core_pipeline",
+    "bevy_ui_render",
+    "default_font",
+    "x11",
+    "android-game-activity",
+] }
+uuid = { version = "1", features = ["v4"] }
+
+# Full debug info makes each Android library over 1 GB, and AGP strips it only when its own NDK version is installed.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+all = "warn"

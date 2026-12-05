@@ -20,9 +20,14 @@ use tokio::time::Instant;
 /// Where the reply to one request goes.
 type Reply = oneshot::Sender<Result<Envelope, Error>>;
 
-/// How long the reply to the server's close frame may take to go out. A
-/// peer that stopped reading must not hold up the end of the connection.
+/// How long a close frame the client writes may take to go out: its own,
+/// when it closes the connection, and its reply to the server's close frame.
+/// A peer that stopped reading must not hold up the end of the connection.
+/// The driver never waits for the server's answer to its own close frame.
 const CLOSE_ACK_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// The reason of the disconnect when a frame write runs out of time.
+pub(super) const WRITE_TIMEOUT_REASON: &str = "socket write timed out";
 
 /// What a socket handle asks the driver to do.
 pub(crate) enum Command {
@@ -118,6 +123,9 @@ struct Driver {
 
 impl Driver {
     fn on_frame(&mut self, frame: Option<Result<Frame, Error>>) -> ControlFlow<DisconnectInfo> {
+        if matches!(frame, Some(Ok(_))) {
+            self.heartbeat.received();
+        }
         match frame {
             Some(Ok(Frame::Close { code, reason })) => ControlFlow::Break(DisconnectInfo {
                 code,
@@ -249,19 +257,28 @@ impl Driver {
     }
 
     async fn write(&mut self, frame: Frame) -> ControlFlow<DisconnectInfo> {
-        match self.sink.send(frame).await {
-            Ok(()) => {
+        // A peer that stopped reading stalls the write; the request timeout
+        // bounds it, and the stalled sink gets no close frame.
+        match tokio::time::timeout(self.ctx.request_timeout, self.sink.send(frame)).await {
+            Ok(Ok(())) => {
                 self.heartbeat.sent();
                 ControlFlow::Continue(())
             }
-            Err(error) => ControlFlow::Break(transport_error(&error)),
+            Ok(Err(error)) => ControlFlow::Break(transport_error(&error)),
+            Err(_) => ControlFlow::Break(DisconnectInfo {
+                code: close_code::TRANSPORT_ERROR,
+                reason: WRITE_TIMEOUT_REASON.into(),
+                remote: false,
+            }),
         }
     }
 
     /// The heartbeat's timer fired. With a ping awaiting its pong, the pong
     /// is overdue, unless it arrived while the driver was not running; if it
-    /// did not, the connection is taken for dead. Otherwise nothing was sent
-    /// for a full interval, so a ping goes out.
+    /// did not, the connection is taken for dead. Otherwise a ping is due: a
+    /// full interval has passed since the older of the last send and the
+    /// last receive, and no request is pending (a pending request holds the
+    /// ping). So a ping goes out.
     async fn on_heartbeat(&mut self, stream: &mut FrameStream) -> ControlFlow<DisconnectInfo> {
         if self.heartbeat.is_awaiting_pong() {
             if self.drain(stream)? && self.heartbeat.is_pong_overdue() {
@@ -285,8 +302,9 @@ impl Driver {
             code: info.code,
             reason: info.reason.clone(),
         };
-        // The connection ends either way; a failed write changes nothing.
-        let _ = self.sink.send(frame).await;
+        // The connection ends either way; a failed or late write changes
+        // nothing.
+        let _ = tokio::time::timeout(CLOSE_ACK_TIMEOUT, self.sink.send(frame)).await;
         ControlFlow::Break(info)
     }
 

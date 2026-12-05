@@ -13,3 +13,22 @@ licensed under the Apache License, Version 2.0:
   (https://github.com/heroiclabs/nakama-common)
 - REST API description (swagger) from heroiclabs/nakama
   (https://github.com/heroiclabs/nakama)
+
+This product includes files adapted from Bevy (https://github.com/bevyengine/bevy),
+examples/mobile at v0.20.1, by the Bevy contributors, licensed under
+MIT OR Apache-2.0:
+
+- The mobile example's app setup (examples/mobile/src/lib.rs and
+  examples/mobile/src/main.rs), from examples/mobile/src
+- The Android Gradle project (examples/mobile/android/): its Gradle files,
+  AndroidManifest.xml and MainActivity.java, from
+  examples/mobile/android_example
+- The iOS Xcode project (examples/mobile/ios/): its project and shared scheme,
+  build_rust_deps.sh and Info.plist, from examples/mobile
+  (bevy_mobile_example.xcodeproj, build_rust_deps.sh, ios-src/Info.plist)
+
+This product includes the Gradle wrapper from Gradle (https://gradle.org),
+Copyright 2015 the original author or authors, licensed under the Apache
+License, Version 2.0: examples/mobile/android/gradlew, gradlew.bat and
+gradle/wrapper/gradle-wrapper.jar. It came with Bevy's
+examples/mobile/android_example at v0.20.1.

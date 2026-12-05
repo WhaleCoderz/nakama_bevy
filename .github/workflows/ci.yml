@@ -74,11 +74,12 @@ jobs:
 
   integration:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      # Runs the ignored integration tests, then the desktop login example, against one server.
+      # Runs the ignored integration tests, then the login, realtime_match and realtime_chat examples, against one server.
       - run: cargo xtask itest
 
   deny:
@@ -90,14 +91,48 @@ jobs:
   mobile-android:
     runs-on: ubuntu-latest
     steps:
+      # The example's host and Android builds, Gradle and the workspace's Android build come close
+      # to the runner's free disk. Remove preinstalled toolchains this job never uses.
+      # Never touch /usr/local/lib/android: it is the Android SDK this job needs.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
+          # setup-java installs JDK 17 into the tool cache: give it back empty and writable.
+          sudo mkdir -m 0777 "$AGENT_TOOLSDIRECTORY"
+          df -h /
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      - run: rustup target add aarch64-linux-android
-      - run: cargo install --locked cargo-ndk
+        with:
+          workspaces: |
+            . -> target
+            examples/mobile -> target
+      - run: rustup target add aarch64-linux-android x86_64-linux-android
+      - run: cargo install --locked cargo-ndk --version ^4
       # Bevy 0.20 enables no Android activity backend by default: the game picks one.
       # Build with the one Bevy's mobile example uses.
       - run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo ndk -t arm64-v8a build -p nakama-client -p bevy_nakama --features bevy/android-game-activity
+      - run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo ndk -t arm64-v8a build -p nakama-client --features platform-verifier
+      # The example is outside the workspace, so its own checks run here.
+      - run: cargo fmt --manifest-path examples/mobile/Cargo.toml --check
+      - run: cargo clippy --manifest-path examples/mobile/Cargo.toml --all-targets -- -D warnings
+      - run: cargo test --manifest-path examples/mobile/Cargo.toml
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: examples/mobile/Cargo.toml
+      # The example's APK.
+      - run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo ndk -t arm64-v8a -t x86_64 --platform 31 -o examples/mobile/android/app/src/main/jniLibs build --manifest-path examples/mobile/Cargo.toml
+      - run: ./gradlew assembleDebug
+        working-directory: examples/mobile/android
+      - name: Disk left after the build
+        if: always()
+        run: df -h /
 
   mobile-ios:
     runs-on: macos-latest
@@ -107,6 +142,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: rustup target add aarch64-apple-ios
       - run: cargo build --target aarch64-apple-ios -p nakama-client -p bevy_nakama
+      # A generic simulator build asks for both arm64 and x86_64, even on an Apple Silicon runner (the lipo step below printed both).
+      - run: rustup target add aarch64-apple-ios-sim x86_64-apple-ios
+      - run: xcodebuild -project examples/mobile/ios/nakama_mobile_example.xcodeproj -scheme nakama_mobile_example -configuration Debug -sdk iphonesimulator -derivedDataPath examples/mobile/ios/build CODE_SIGNING_ALLOWED=NO
+      # Shows which simulator architectures the build produced.
+      - run: lipo -info examples/mobile/ios/build/Build/Products/Debug-iphonesimulator/nakama_mobile_example.app/nakama_mobile_example
 
   coverage:
     runs-on: ubuntu-latest
