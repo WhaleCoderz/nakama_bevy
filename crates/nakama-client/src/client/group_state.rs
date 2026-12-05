@@ -22,8 +22,9 @@ pub enum GroupMemberState {
     /// Asked to join a closed group and waits for an admin to accept.
     JoinRequest = 3,
     /// Banned from the group. Only the group's side of the relation keeps
-    /// it, so it shows in the group's member list and not in the user's
-    /// group list.
+    /// it. A banned user shows in the group's member list only with the
+    /// `Banned` filter, never in the default list, and never in the user's
+    /// own group list.
     Banned = 4,
 }
 

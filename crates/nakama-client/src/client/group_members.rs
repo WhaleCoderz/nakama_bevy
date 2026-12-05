@@ -106,15 +106,19 @@ impl Client {
 
     /// Bans users from a group.
     ///
-    /// An empty `user_ids` sends no query key.
+    /// Sends one request per user, in the order of `user_ids`, and stops at
+    /// the first error: the users before it stay banned and the rest are not
+    /// banned. An empty `user_ids` sends one request with no query key.
     ///
     /// Checked against Nakama 3.42:
     /// - a superadmin or an admin may ban, and anyone else gets 404
     ///   `Group not found or permission denied.`;
-    /// - a ban removes the user from the group and from
-    ///   [`Client::list_group_users`]. A banned user's [`Client::join_group`]
-    ///   and a superadmin's [`Client::add_group_users`] are accepted and
-    ///   change nothing. [`Client::kick_group_users`] lifts the ban;
+    /// - a ban removes the user from the group and from the default
+    ///   [`Client::list_group_users`] list, and
+    ///   [`GroupMemberState::Banned`] lists them. A banned user's
+    ///   [`Client::join_group`] and a superadmin's [`Client::add_group_users`]
+    ///   are accepted and change nothing. [`Client::kick_group_users`] lifts
+    ///   the ban;
     /// - banning a user who is not in the group changes nothing, so it does
     ///   not keep them out;
     /// - a superadmin bans anyone but oneself: members, join requests, admins
@@ -129,7 +133,24 @@ impl Client {
         group_id: &str,
         user_ids: &[&str],
     ) -> impl Future<Output = Result<(), Error>> + Send + use<> {
-        self.member_action(&routes::BAN_GROUP_USERS, group_id, user_ids, session)
+        let session = session.clone();
+        let path = expand_path(routes::BAN_GROUP_USERS.path, &[("groupId", group_id)]);
+        let queries: Vec<Vec<(&str, String)>> = if user_ids.is_empty() {
+            vec![Vec::new()]
+        } else {
+            user_ids
+                .iter()
+                .map(|id| vec![("user_ids", (*id).to_owned())])
+                .collect()
+        };
+        self.run(move |inner| async move {
+            let path = path?;
+            for query in &queries {
+                let route = &routes::BAN_GROUP_USERS;
+                bearer_call_unit_at(&inner, route, &path, query, NO_BODY, &session).await?;
+            }
+            Ok(())
+        })
     }
 
     /// Promotes users of a group to a higher role.
@@ -295,10 +316,6 @@ mod tests {
             .await
             .unwrap();
         client
-            .ban_group_users(&session, "g1", &users)
-            .await
-            .unwrap();
-        client
             .promote_group_users(&session, "g1", &users)
             .await
             .unwrap();
@@ -309,7 +326,7 @@ mod tests {
 
         let requests = fake.requests();
         let expected = format!("Bearer {}", session.token());
-        let actions = ["add", "kick", "ban", "promote", "demote"];
+        let actions = ["add", "kick", "promote", "demote"];
         assert_eq!(requests.len(), actions.len());
         for (request, action) in requests.iter().zip(actions) {
             assert_eq!(request.method, HttpMethod::Post);
@@ -318,6 +335,66 @@ mod tests {
             let suffix = format!("/v2/group/g1/{action}?user_ids=u1&user_ids=u2");
             assert!(request.url.ends_with(&suffix), "got {}", request.url);
         }
+    }
+
+    #[tokio::test]
+    async fn ban_group_users_sends_one_request_per_user_in_order() {
+        let fake = FakeHttpTransport::new(|_| json_response(200, json!({})));
+        let session = session();
+
+        client(&fake)
+            .ban_group_users(&session, "g1", &["u1", "u2", "u3"])
+            .await
+            .unwrap();
+
+        let requests = fake.requests();
+        let expected = format!("Bearer {}", session.token());
+        assert_eq!(requests.len(), 3);
+        for (request, user) in requests.iter().zip(["u1", "u2", "u3"]) {
+            assert_eq!(request.method, HttpMethod::Post);
+            assert_eq!(header(request, "Authorization"), Some(expected.as_str()));
+            assert!(request.body.is_none(), "got {:?}", request.body);
+            let suffix = format!("/v2/group/g1/ban?user_ids={user}");
+            assert!(request.url.ends_with(&suffix), "got {}", request.url);
+        }
+    }
+
+    #[tokio::test]
+    async fn ban_group_users_stops_at_the_first_error() {
+        let fake = FakeHttpTransport::new(|request| {
+            if request.url.ends_with("user_ids=u1") {
+                json_response(200, json!({}))
+            } else {
+                let body = json!({"code": 3, "message": "User ID must be a valid ID."});
+                json_response(400, body)
+            }
+        });
+
+        let result = client(&fake)
+            .ban_group_users(&session(), "g1", &["u1", "u2", "u3"])
+            .await;
+
+        assert!(
+            matches!(result, Err(crate::Error::Api { status: 400, .. })),
+            "got {result:?}"
+        );
+        assert_eq!(fake.requests().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn ban_group_users_with_no_users_sends_one_request() {
+        let fake = FakeHttpTransport::new(|_| json_response(200, json!({})));
+
+        client(&fake)
+            .ban_group_users(&session(), "g1", &[])
+            .await
+            .unwrap();
+
+        let requests = fake.requests();
+        assert_eq!(requests.len(), 1);
+        let url = &requests[0].url;
+        assert!(url.ends_with("/v2/group/g1/ban"), "got {url}");
+        assert!(!url.contains('?'), "got {url}");
     }
 
     #[tokio::test]

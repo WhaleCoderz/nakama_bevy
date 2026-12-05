@@ -254,6 +254,48 @@ async fn banned_users_are_listed_only_with_the_banned_filter() {
 
 #[tokio::test]
 #[ignore = "needs Nakama server: cargo xtask itest"]
+async fn ban_group_users_bans_every_user_of_one_call() {
+    let client = client();
+    let (s, m) = (device_session(&client).await, device_session(&client).await);
+    let n = device_session(&client).await;
+    let id = create(&client, &s, &unique("grp"), true, 10).await;
+    client.join_group(&m, &id).await.unwrap();
+    client.join_group(&n, &id).await.unwrap();
+
+    let (mid, nid) = (m.user_id(), n.user_id());
+    client
+        .ban_group_users(&s, &id, &[mid.as_str(), nid.as_str()])
+        .await
+        .unwrap();
+
+    let banned = Some(State::Banned);
+    let sorted_ids = |list: nakama_client::api::GroupUserList| {
+        let mut ids: Vec<String> = list
+            .group_users
+            .iter()
+            .map(|u| u.user.as_ref().unwrap().id.clone())
+            .collect();
+        ids.sort();
+        ids
+    };
+    let mut want = vec![mid.clone(), nid.clone()];
+    want.sort();
+    let listed = page(&client, &s, &id, Some(100), banned, None).await;
+    assert!(listed.group_users.iter().all(|u| u.state() == banned));
+    assert_eq!(sorted_ids(listed), want);
+
+    client.join_group(&m, &id).await.unwrap();
+    client.join_group(&n, &id).await.unwrap();
+
+    let default = page(&client, &s, &id, Some(100), None, None).await;
+    let default_ids = sorted_ids(default);
+    assert!(!default_ids.contains(&mid) && !default_ids.contains(&nid));
+    let still = page(&client, &s, &id, Some(100), banned, None).await;
+    assert_eq!(sorted_ids(still), want);
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
 async fn members_and_outsiders_are_refused() {
     let client = client();
     let (s, m) = (device_session(&client).await, device_session(&client).await);
