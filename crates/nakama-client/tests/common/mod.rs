@@ -2,8 +2,7 @@
 
 #![allow(dead_code)] // each test binary uses a different subset
 
-use nakama_client::api::group_user_list::group_user::State;
-use nakama_client::api::user_group_list::user_group;
+use nakama_client::api::GroupMemberState as State;
 use nakama_client::api::{
     CreateGroupRequest, Group, GroupList, GroupUserList, ListGroupsRequest, UpdateGroupRequest,
     UserGroupList,
@@ -288,7 +287,7 @@ pub async fn ugroups(
     viewer: &Session,
     user: &str,
     limit: Option<i32>,
-    state: Option<user_group::State>,
+    state: Option<State>,
     cursor: Option<&str>,
 ) -> UserGroupList {
     let list = client.list_user_groups(viewer, user, limit, state, cursor);

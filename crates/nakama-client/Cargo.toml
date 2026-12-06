@@ -1,6 +1,6 @@
 [package]
 name = "nakama-client"
-version = "0.1.0"
+version = "0.2.0"
 description = "Unofficial, Bevy-free async client for the Nakama game server."
 edition.workspace = true
 rust-version.workspace = true

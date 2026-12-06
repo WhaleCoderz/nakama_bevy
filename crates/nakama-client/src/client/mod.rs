@@ -8,6 +8,7 @@ mod event;
 mod friend;
 mod group;
 mod group_members;
+mod group_state;
 mod leaderboard;
 mod link;
 mod match_list;
@@ -24,6 +25,7 @@ mod tournament;
 
 pub use auth::AuthOptions;
 pub use auth_social::{FacebookImport, GameCenterCredentials};
+pub use group_state::GroupMemberState;
 pub(crate) use refresh::with_bearer;
 pub use rpc::HttpKey;
 pub use storage::{StoragePermissionRead, StoragePermissionWrite};

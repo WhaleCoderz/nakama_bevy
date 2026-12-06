@@ -6,7 +6,7 @@ Open items from the reviews of the phases so far, from phase 1 to phase 4b (frie
 
 - Draft the upstream issue for the maintainer to file: Nakama 3.42 `ListFriendsOfFriends` cursor paging skips the entries of every referrer except the cursor's (v3.42.0 `server/core_friend.go:384`). The client rustdoc already warns about it.
 - Draft the upstream issue for the maintainer to file: Nakama 3.42 `ListGroups` with `open` and `lang_tag` set orders by `(state, edge_count, lang_tag, id) DESC`, but its cursor compares a differently ordered tuple ascending (v3.42.0 `server/core_group.go:1745-1762`). The client rustdoc already warns about it.
-- `list_group_users` takes the proto's typed `State` enum, which stops at 3 (join request). The 3.42 server also accepts `state=4` and then lists banned users, which the typed filter cannot express. Decide before 1.0 whether to expose it.
+- Draft the upstream issue for the maintainer to file: Nakama 3.42 `ListUserGroups` accepts `state=4`, but a ban stores only the group-to-user edge, so that filter always lists nothing (v3.42.0 `server/api_group.go:817-821`, `server/core_group.go:870-873`). The client rustdoc already pins it.
 - `create_group` and `update_group` with a `lang_tag` longer than 18 characters get a 500 from the server. `lang_tag` is `VARCHAR(18)` (v3.42.0 `migrate/sql/20180103142001_initial_schema.sql:186`), and the server checks no length before the INSERT. The limit is not pinned or documented.
 - The codegen wrapper mapping (`xtask/src/codegen.rs`) has a comment about the 64-bit wrappers' JSON form only. `BytesValue` and string-encoded numbers also differ from proto3 JSON, and no guard would catch a proto bump that starts using one in a JSON body. Consider an xtask check or a golden-bytes protobuf test, since today only the live itest would catch a wire change.
 - No live test sends a wrapper `Some(false)` over the JSON socket. The live JSON-protocol tests do not exercise a presence case, so today only the unit tests cover it.
@@ -37,7 +37,7 @@ Open items from the reviews of the phases so far, from phase 1 to phase 4b (frie
 ## Phase 4b leftovers (purchases, subscriptions)
 
 - Draft the upstream issue for the maintainer to file: `ValidatedPurchase.store` and `ValidatedSubscription.store` are typed as the closed `StoreProvider` enum, which has 5 values, yet the field is documented to carry a runtime IAP provider's code (`proto/api/api.proto:1349` and `:1426`), and 3.42 emits codes up to the int16 range (v3.42.0 `server/iap_provider_registry.go:64-69`). Live, the test provider sends `"store":100`. A client with a closed enum loses the code; this client decodes it to 0, `APPLE_APP_STORE`. The client rustdoc already pins it and tells callers to read `provider`. Suggested fix: an `int32` field, or a separate `store_code`.
-- Consider a non-breaking accessor that exposes the raw store code of a validated purchase or subscription before 1.0. It would also cover a subscription whose provider is no longer registered: it comes back with an empty `provider` and `store` 0, so it cannot be told apart from an App Store row (v3.42.0 `server/core_subscription.go:242`, `:762`).
+- Consider a non-breaking accessor that exposes the raw store code of a validated purchase or subscription. It would also cover a subscription whose provider is no longer registered: it comes back with an empty `provider` and `store` 0, so it cannot be told apart from an App Store row (v3.42.0 `server/core_subscription.go:242`, `:762`). The generated `store` fields are `i32`, so keeping the number at decode changes no type.
 - Draft the upstream issue for the maintainer to file: the 3.42 `ListSubscriptions` error says `Invalid limit - limit must be between 1 and 1000.`, while the handler enforces 1-100 (v3.42.0 `server/api_subscription.go:224-225`). The client rustdoc already pins it.
 - Draft the upstream issue for the maintainer to file: `ListSubscriptions` returns `ErrSubscriptionsListInvalidCursor` without a gRPC status (v3.42.0 `server/api_subscription.go:230-233`, `server/core_subscription.go:47`), so a malformed cursor gets 500 `Unknown` `subscriptions list cursor invalid` instead of 400. The client rustdoc already pins it.
 - Draft the upstream issue for the maintainer to file: stored subscriptions double-encode `raw_response` and `raw_notification`. `upsertSubscription` stores `to_jsonb(text)`, which is a JSON string (v3.42.0 `server/core_subscription.go:888`, `:896-897`), while purchases cast to `::jsonb` (v3.42.0 `server/core_purchase.go:1051`). As a result, `provider_response` differs between `persist` true and false, and an absent notification reads as `"\"{}\""`.
@@ -58,16 +58,13 @@ Open items from the reviews of the phases so far, from phase 1 to phase 4b (frie
 - CI: `mobile-android` should narrow its free-disk step to `$AGENT_TOOLSDIRECTORY/CodeQL`, so that setup-java keeps its cached JDK, and fix the step's comment. `mobile-ios` builds the example cold on every run. Check the size of the `mobile-android` rust-cache entry against the repository's 10 GB cache quota.
 - Docs: the 401 rules are restated in guide chapters 2, 3 and 6 and in the nakama-client crate docs. Make chapters 3 and 6 point to chapter 2.
 
-## Before the first crates.io release
+## Release follow-ups
 
 - Set up release-plz (spec §6), which writes the `CHANGELOG.md` neither crate has yet.
 - Read the rendered rustdoc (`cargo doc --open`) for both crates, and docs.rs after the first publish. Until now, reviews have read the Markdown sources only.
 - Optional: add a short example to the most-used `Client` methods. Today only the crate-level quickstart has one, and the guide and examples cover the main flows.
-
-- Decide on `#[non_exhaustive]` for `Frame`, `ConnectRequest`, `ChannelType`, `StoragePermissionRead` and `StoragePermissionWrite`.
-- Decide whether to rename the Bevy `MatchmakerMatched` message so it matches its siblings' suffix style.
-- Consider a typed `list_parties` cursor that carries its own `limit`, `open` and `query`, so a mismatched reuse cannot happen through this crate.
 - Verify the socket's dial race on Windows and macOS.
+- Decided on 2026-12-06: `transport::HttpMethod`, `transport::HttpRequest`, `transport::HttpResponse` and `socket::DisconnectInfo` ship in 0.2.0 without `#[non_exhaustive]`. A transport written outside the crate reads `HttpRequest` and `HttpMethod` and builds `HttpResponse`, so a new field or variant later is a breaking change and goes out in the next minor release (0.3.0). Marking them then means adding constructors, because code outside the crate builds these types with struct literals (the integration tests under `crates/nakama-client/tests/`, `crates/bevy_nakama/tests/socket.rs` and `prelude.rs`, and `examples/mobile/src/status.rs` and `reconnect.rs`).
 
 ## xtask (low priority)
 
@@ -83,6 +80,7 @@ Open items from the reviews of the phases so far, from phase 1 to phase 4b (frie
 - Consider `clippy::too_many_lines` with `too-many-lines-threshold = 50` in `clippy.toml`, to enforce the function-length rule mechanically.
 - Move `unexpected` and `message_name` out of `socket/matches.rs`, now that chat and party use them too.
 - Nakama `master` fixed the `list_parties` cursor `open` check after 3.42.0 (heroiclabs/nakama#2605). Once a release includes it, bump `tests/server` and revisit the `list_parties` rustdoc warning.
+- Consider a typed `list_parties` pager, as a new method next to `list_parties`, that keeps the cursor with its `limit`, `open` and `query`. It adds to the API without breaking it.
 - `tests/socket_config.rs` `accept()` and `read()` have no timeout.
 - Live pins still missing:
   - `count_multiple` sent live;

@@ -11,8 +11,7 @@ use common::{
     assert_api_error_message, client, create, device_session, expect, find, invalid, lgroups,
     not_found, page, rename, request, server_url, ugroups, unique,
 };
-use nakama_client::api::group_user_list::group_user::State;
-use nakama_client::api::user_group_list::user_group;
+use nakama_client::api::GroupMemberState as State;
 use nakama_client::api::{CreateGroupRequest, ListGroupsRequest, UpdateGroupRequest};
 use nakama_client::transport::{HttpMethod, HttpRequest, HttpTransport, ReqwestTransport};
 use nakama_client::{Client, Error, GrpcCode, Session};
@@ -345,10 +344,7 @@ async fn open_group_join_and_leave() {
     let groups = ugroups(&client, &m, &m.user_id(), None, None, None).await;
     assert_eq!(groups.user_groups.len(), 1);
     assert_eq!(groups.user_groups[0].group.as_ref().unwrap().name, name);
-    assert_eq!(
-        groups.user_groups[0].state(),
-        Some(user_group::State::Member)
-    );
+    assert_eq!(groups.user_groups[0].state(), Some(State::Member));
     assert_eq!(find(&client, &s, &name).await.unwrap().edge_count, 2);
 
     // Joining again, or joining a group one created, changes nothing.
@@ -544,9 +540,9 @@ async fn user_group_list_filters_and_limits() {
     let uid = m.user_id();
     let mine = |state| ugroups(&client, &s, &uid, None, state, None);
     assert_eq!(mine(None).await.user_groups.len(), 1);
-    let member = Some(user_group::State::Member);
+    let member = Some(State::Member);
     assert_eq!(mine(member).await.user_groups.len(), 1);
-    let admin = Some(user_group::State::Admin);
+    let admin = Some(State::Admin);
     assert_eq!(mine(admin).await.user_groups.len(), 0);
     let nobody = ugroups(&client, &s, UNKNOWN_ID, None, None, None).await;
     assert!(nobody.user_groups.is_empty());
