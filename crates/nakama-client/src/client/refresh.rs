@@ -148,7 +148,7 @@ pub(crate) async fn credential_call_unit<B: Serialize>(
 /// `retry_on_401` (called with the 401's message) returning true, refresh and
 /// resend once after a 401 with the new snapshot. With `auto_refresh` off,
 /// `send` runs once.
-pub(super) async fn with_bearer<T, F, Fut>(
+pub(crate) async fn with_bearer<T, F, Fut>(
     inner: &Inner,
     session: &Session,
     retry_on_401: fn(&str) -> bool,
@@ -174,15 +174,6 @@ where
         }
         result => result,
     }
-}
-
-/// Refreshes `session` before a socket connects with it, as a bearer call
-/// would. A no-op with `auto_refresh` off.
-pub(crate) async fn ensure_session_fresh(inner: &Inner, session: &Session) -> Result<(), Error> {
-    if inner.config.auto_refresh {
-        ensure_fresh(inner, session).await?;
-    }
-    Ok(())
 }
 
 /// Without a refresh token there is nothing to refresh with.

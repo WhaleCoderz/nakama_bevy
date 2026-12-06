@@ -2,7 +2,7 @@
 //! test's own runtime under a paused clock (ruling R8).
 
 use super::*;
-use crate::realtime::{Match, MatchCreate, MatchDataSend, Ping, Pong};
+use crate::realtime::{Match, MatchCreate, MatchData, MatchDataSend, Ping, Pong};
 use crate::testing::FakeSocketTransport;
 use crate::transport::{ConnectRequest, SocketTransport};
 use futures_util::{sink, stream};
@@ -19,11 +19,12 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 
 fn context(
     heartbeat_interval: Option<Duration>,
+    request_timeout: Duration,
     events: broadcast::Sender<RealtimeEvent>,
 ) -> DriverContext {
     DriverContext {
         protocol: Protocol::Protobuf,
-        request_timeout: REQUEST_TIMEOUT,
+        request_timeout,
         heartbeat_interval,
         next_cid: Arc::new(AtomicU64::new(1)),
         events,
@@ -96,16 +97,28 @@ struct Harness {
 
 impl Harness {
     async fn start(heartbeat_interval: Option<Duration>) -> Harness {
-        Harness::launch(heartbeat_interval, None).await
+        Harness::launch(heartbeat_interval, REQUEST_TIMEOUT, None).await
+    }
+
+    /// Like [`Harness::start`], with its own `request_timeout`.
+    async fn start_with_timeout(
+        heartbeat_interval: Option<Duration>,
+        request_timeout: Duration,
+    ) -> Harness {
+        Harness::launch(heartbeat_interval, request_timeout, None).await
     }
 
     /// Like [`Harness::start`], but the driver reads `stream` instead of
     /// the fake's stream. Sent frames are still recorded by the fake.
     async fn start_reading(heartbeat_interval: Option<Duration>, stream: FrameStream) -> Harness {
-        Harness::launch(heartbeat_interval, Some(stream)).await
+        Harness::launch(heartbeat_interval, REQUEST_TIMEOUT, Some(stream)).await
     }
 
-    async fn launch(heartbeat_interval: Option<Duration>, stream: Option<FrameStream>) -> Harness {
+    async fn launch(
+        heartbeat_interval: Option<Duration>,
+        request_timeout: Duration,
+        stream: Option<FrameStream>,
+    ) -> Harness {
         let fake = FakeSocketTransport::new(Protocol::Protobuf);
         let request = ConnectRequest {
             url: "ws://127.0.0.1:7350/ws".into(),
@@ -116,7 +129,7 @@ impl Harness {
         let conn = (sink, stream.unwrap_or(fake_stream));
         let (events, received) = broadcast::channel(16);
         let (commands, receiver) = mpsc::unbounded_channel();
-        let ctx = context(heartbeat_interval, events);
+        let ctx = context(heartbeat_interval, request_timeout, events);
         let next_cid = Arc::clone(&ctx.next_cid);
         let start = Instant::now();
         let driver = tokio::spawn(drive(conn, receiver, ctx));
@@ -153,11 +166,27 @@ impl Harness {
 
     /// Sends an envelope with no `cid` and waits until it is written.
     async fn send_match_data(&self) {
+        assert_eq!(self.queue_match_data().await, Ok(Ok(())));
+    }
+
+    /// The fake server pushes a match-data envelope, and the driver reads it.
+    async fn push_match_data(&self) {
+        let message = envelope::Message::MatchData(MatchData::default());
+        self.fake.push(Envelope {
+            cid: String::new(),
+            message: Some(message),
+        });
+        tokio::task::yield_now().await;
+    }
+
+    /// Queues a send with no `cid` without waiting; the receiver gets the
+    /// result of the write.
+    fn queue_match_data(&self) -> oneshot::Receiver<Result<(), Error>> {
         let (written, done) = oneshot::channel();
         let message = envelope::Message::MatchDataSend(MatchDataSend::default());
         let command = Command::Send { message, written };
         assert!(self.commands.send(command).is_ok());
-        assert_eq!(done.await, Ok(Ok(())));
+        done
     }
 
     /// Sends a request as `Socket::request` does; the receiver gets its
@@ -237,12 +266,53 @@ async fn recent_send_postpones_the_ping() {
     let h = Harness::start(Some(INTERVAL)).await;
     h.at(4_000).await;
     h.send_match_data().await;
+    h.push_match_data().await;
     h.at(5_001).await;
     assert_eq!(h.pings(), 0);
     h.at(8_999).await;
     assert_eq!(h.pings(), 0);
     h.at(9_001).await;
     assert_eq!(h.pings(), 1);
+}
+
+/// Streaming sends without any reply must still ping: a connection that
+/// accepts writes but never answers is dead. The last send is at 9 000 ms
+/// because the connection fails at 10 000 ms.
+#[tokio::test(start_paused = true)]
+async fn streaming_sends_without_replies_still_ping() {
+    let mut h = Harness::start(Some(INTERVAL)).await;
+    for millis in (0..=9_000).step_by(1_000) {
+        h.at(millis).await;
+        h.send_match_data().await;
+    }
+    h.at(5_100).await;
+    assert_eq!(h.pings(), 1);
+    h.at(10_100).await;
+    h.assert_heartbeat_failure();
+}
+
+#[tokio::test(start_paused = true)]
+async fn receiving_without_sending_still_pings() {
+    let h = Harness::start(Some(INTERVAL)).await;
+    for millis in (1_000..=5_000).step_by(1_000) {
+        h.at(millis).await;
+        h.push_match_data().await;
+    }
+    h.at(5_100).await;
+    assert_eq!(h.pings(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_way_traffic_without_pings_stays_quiet() {
+    let mut h = Harness::start(Some(INTERVAL)).await;
+    for millis in (1_000..=20_000).step_by(1_000) {
+        h.at(millis).await;
+        h.send_match_data().await;
+        h.push_match_data().await;
+    }
+    assert_eq!(h.pings(), 0);
+    assert!(h.disconnects().is_empty());
+    assert!(!h.driver.is_finished());
 }
 
 #[tokio::test(start_paused = true)]
@@ -477,7 +547,7 @@ impl futures_util::Sink<Frame> for StuckSink {
 #[tokio::test(start_paused = true)]
 async fn stuck_close_reply_delays_the_end_by_the_bound_only() {
     let (events, mut received) = broadcast::channel(4);
-    let ctx = context(None, events);
+    let ctx = context(None, REQUEST_TIMEOUT, events);
     let (commands, receiver) = mpsc::unbounded_channel();
     let (reply, answer) = oneshot::channel();
     let message = envelope::Message::MatchCreate(MatchCreate::default());
@@ -513,7 +583,7 @@ async fn stuck_close_reply_delays_the_end_by_the_bound_only() {
 #[tokio::test]
 async fn stream_end_without_close_frame_is_a_transport_error() {
     let (events, mut received) = broadcast::channel(4);
-    let ctx = context(None, events);
+    let ctx = context(None, REQUEST_TIMEOUT, events);
     let (commands, receiver) = mpsc::unbounded_channel();
     let (reply, answer) = oneshot::channel();
     let message = envelope::Message::MatchCreate(MatchCreate::default());
@@ -546,7 +616,7 @@ async fn stream_end_without_close_frame_is_a_transport_error() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn command_pushed_while_the_driver_ends_is_rejected_not_lost() {
     let (events, _) = broadcast::channel(4);
-    let ctx = context(None, events);
+    let ctx = context(None, REQUEST_TIMEOUT, events);
     let (commands, receiver) = mpsc::unbounded_channel();
     let (first, first_pushed) = std::sync::mpsc::channel();
     let pusher = std::thread::spawn(move || {
@@ -582,4 +652,70 @@ async fn command_pushed_while_the_driver_ends_is_rejected_not_lost() {
     for answer in answers {
         assert_eq!(answer.await, Ok(Err(Error::Disconnected(info.clone()))));
     }
+}
+
+const STALL_TIMEOUT: Duration = Duration::from_secs(2);
+
+fn write_timeout() -> DisconnectInfo {
+    DisconnectInfo {
+        code: close_code::TRANSPORT_ERROR,
+        reason: WRITE_TIMEOUT_REASON.into(),
+        remote: false,
+    }
+}
+
+/// A write that never completes ends the connection at `request_timeout`
+/// with 4001, tells the sender, and attempts no close frame on the stalled
+/// sink.
+#[tokio::test(start_paused = true)]
+async fn stalled_write_ends_the_connection_with_a_transport_error() {
+    let mut h = Harness::start_with_timeout(None, STALL_TIMEOUT).await;
+    h.fake.stall_writes();
+    let written = h.queue_match_data();
+    h.at(1_999).await;
+    assert!(h.disconnects().is_empty());
+    h.at(2_001).await;
+    assert_eq!(h.disconnects(), [write_timeout()]);
+    assert_eq!(written.await, Ok(Err(Error::Disconnected(write_timeout()))));
+    assert!(h.fake.sent_frames().is_empty());
+}
+
+/// With nothing in flight, the close frame gives up after 1 s.
+#[tokio::test(start_paused = true)]
+async fn disconnect_with_a_stalled_writer_still_finishes() {
+    let h = Harness::start_with_timeout(None, STALL_TIMEOUT).await;
+    h.fake.stall_writes();
+    let (done, mut finished) = oneshot::channel();
+    assert!(h.commands.send(Command::Disconnect { done }).is_ok());
+    h.at(999).await;
+    assert!(finished.try_recv().is_err(), "finished before the bound");
+    h.at(1_001).await;
+    assert_eq!(finished.try_recv(), Ok(()));
+}
+
+/// A `Disconnect` queued behind a stalled write: the write times out at 2 s,
+/// the queue is rejected, and the connection ends with 4001, not 1000.
+#[tokio::test(start_paused = true)]
+async fn disconnect_queued_behind_a_stalled_write_finishes_with_4001() {
+    let mut h = Harness::start_with_timeout(None, STALL_TIMEOUT).await;
+    h.fake.stall_writes();
+    let _written = h.queue_match_data();
+    let (done, mut finished) = oneshot::channel();
+    assert!(h.commands.send(Command::Disconnect { done }).is_ok());
+    h.at(2_001).await;
+    assert_eq!(finished.try_recv(), Ok(()));
+    assert_eq!(h.disconnects(), [write_timeout()]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn stalled_write_fails_pending_requests_with_disconnected() {
+    let mut h = Harness::start_with_timeout(None, STALL_TIMEOUT).await;
+    let pending = h.match_create().await;
+    h.at(100).await;
+    h.fake.stall_writes();
+    let written = h.queue_match_data();
+    h.at(2_101).await;
+    assert_eq!(h.disconnects(), [write_timeout()]);
+    assert_eq!(pending.await, Ok(Err(Error::Disconnected(write_timeout()))));
+    assert_eq!(written.await, Ok(Err(Error::Disconnected(write_timeout()))));
 }

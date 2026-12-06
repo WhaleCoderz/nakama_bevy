@@ -11,6 +11,7 @@ use crate::transport::{
 };
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use std::collections::VecDeque;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
@@ -163,9 +164,10 @@ struct SocketState {
     sent: Vec<Frame>,
     sink_closes: usize,
     connects: Vec<ConnectRequest>,
-    fail_next: Option<Error>,
+    fail_next: VecDeque<Error>,
     delay_next: Option<Duration>,
     server: Option<FrameSender>,
+    stall_writes: bool,
 }
 
 /// An in-memory [`SocketTransport`] for tests of the realtime socket.
@@ -253,15 +255,23 @@ impl FakeSocketTransport {
         }
     }
 
-    /// Makes the next `connect` fail with `error`.
+    /// Makes the next `connect` fail with `error`. Calling it again queues
+    /// another failure for the connect after that.
     pub fn fail_next_connect(&self, error: Error) {
-        self.state().fail_next = Some(error);
+        self.state().fail_next.push_back(error);
     }
 
     /// Makes the next `connect` wait `delay` (tokio time) before it opens. A
     /// delay longer than the request's timeout gives `Error::Timeout`.
     pub fn delay_next_connect(&self, delay: Duration) {
         self.state().delay_next = Some(delay);
+    }
+
+    /// From now on the client's write half never becomes ready: a write
+    /// waits forever, as when the peer stopped reading and the buffers are
+    /// full.
+    pub fn stall_writes(&self) {
+        self.state().stall_writes = true;
     }
 
     /// Connect requests received so far, in order.
@@ -284,6 +294,10 @@ impl futures_sink::Sink<Frame> for FakeSink {
     type Error = Error;
 
     fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Error>> {
+        if self.0.state().stall_writes {
+            // No waker is kept, on purpose: nothing will ever wake it.
+            return Poll::Pending;
+        }
         Poll::Ready(Ok(()))
     }
 
@@ -326,7 +340,7 @@ impl SocketShared {
         let mut state = self.state();
         let timeout = request.timeout;
         state.connects.push(request);
-        match state.fail_next.take() {
+        match state.fail_next.pop_front() {
             Some(error) => Err(error),
             None => Ok((state.delay_next.take().unwrap_or(Duration::ZERO), timeout)),
         }
@@ -435,6 +449,15 @@ mod socket_tests {
         let fake = FakeSocketTransport::new(Protocol::Protobuf);
         fake.fail_next_connect(Error::Timeout);
         assert_eq!(fake.connect(request()).await.err(), Some(Error::Timeout));
+        assert!(fake.connect(request()).await.is_ok());
+
+        fake.fail_next_connect(Error::Timeout);
+        fake.fail_next_connect(Error::NotConnected);
+        assert_eq!(fake.connect(request()).await.err(), Some(Error::Timeout));
+        assert_eq!(
+            fake.connect(request()).await.err(),
+            Some(Error::NotConnected)
+        );
         assert!(fake.connect(request()).await.is_ok());
 
         fake.delay_next_connect(Duration::from_secs(5));

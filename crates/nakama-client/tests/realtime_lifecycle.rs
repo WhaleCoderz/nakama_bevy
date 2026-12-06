@@ -94,6 +94,21 @@ async fn connect_with_bad_token_is_401() {
 
 #[tokio::test]
 #[ignore = "needs Nakama server: cargo xtask itest"]
+async fn connect_with_a_rejected_token_refreshes_and_connects() {
+    let client = client();
+    let session = device_session(&client).await;
+    let rejected = fake_jwt(&session.user_id(), &session.username(), 4_000_000_000, &[]);
+    let stale = Session::restore(&rejected, &session.refresh_token()).unwrap();
+    let socket = client.create_socket(SocketConfig::default());
+
+    socket.connect(&stale, false).await.unwrap();
+
+    assert_ne!(stale.token(), rejected);
+    socket.ping().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs Nakama server: cargo xtask itest"]
 async fn connect_refreshes_first() {
     let defaults = client();
     let session = device_session(&defaults).await;

@@ -2,7 +2,10 @@
 //!
 //! This crate is **not** affiliated with or endorsed by Heroic Labs.
 //! "Nakama" is a trademark of Heroic Labs.
+//!
+//! New here? Start with the [`guide`].
 
+pub mod guide;
 mod realtime_messages;
 mod resource;
 mod session_events;

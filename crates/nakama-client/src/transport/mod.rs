@@ -10,6 +10,8 @@ pub use self::socket::{
     ConnectFuture, ConnectRequest, Frame, FrameSink, FrameStream, SocketTransport,
 };
 pub use self::websockets::WebSocketsTransport;
+#[cfg(test)]
+pub(crate) use self::websockets::upgrade_rejection;
 
 use crate::Error;
 use std::future::Future;

@@ -83,5 +83,6 @@ only, never a dependency of the library.
 
 - Rustdoc on every public item, with a usage snippet for anything a game calls.
 - If the feature is user-facing, add or extend an example under `examples/`. `cargo xtask
-  itest` runs the login example against the test server.
+  itest` runs every example listed in `EXAMPLES` (`xtask/src/itest.rs`) against the test
+  server, so add a new example there too.
 - Run every command in `AGENTS.md` → Commands, then commit with a conventional subject.
