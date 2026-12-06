@@ -12,7 +12,7 @@ An unofficial, community Nakama client for Bevy, ported from `heroiclabs/nakama-
 
 - `crates/nakama-client/`: the core client. No Bevy dependency. Endpoints live in `src/client/`, generated code in `src/generated/`.
 - `crates/bevy_nakama/`: the Bevy plugin. Generic bridge from client futures to entity events. No per-endpoint code.
-- `xtask/`: `codegen`, `itest`, `parity`, `coverage`, `commits`.
+- `xtask/`: `codegen`, `itest`, `parity`, `coverage`, `commits`, `package`.
 - `proto/`: pinned protos and REST swagger. Do not edit.
 - `tests/server/`: Docker test server for integration tests.
 
@@ -31,6 +31,7 @@ cargo xtask parity       # PARITY.md must match the protos
 cargo deny check         # CI-enforced
 cargo xtask coverage     # CI-enforced; starts the test server, then runs cargo llvm-cov (>= 80% lines, excluding src/generated/ and xtask/)
 cargo xtask commits <base>   # lint commit subjects in <base>..HEAD, e.g. `main`; CI-enforced on PRs
+cargo xtask package      # CI-enforced; packages and verifies both crates, and fails if a package lacks its README, licenses or NOTICE, or a README link does not start with `/`. Add --allow-dirty with uncommitted changes
 ```
 
 The mobile example in `examples/mobile/` is excluded from the workspace, so it has its own checks:

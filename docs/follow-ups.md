@@ -57,18 +57,13 @@ Open items from the reviews of the phases so far, from phase 1 to phase 4b (frie
 - iOS: the example's project points `UILaunchStoryboardName` at a `LaunchScreen` storyboard that does not exist (inherited from Bevy). Verifying the fix needs a Mac.
 - CI: `mobile-android` should narrow its free-disk step to `$AGENT_TOOLSDIRECTORY/CodeQL`, so that setup-java keeps its cached JDK, and fix the step's comment. `mobile-ios` builds the example cold on every run. Check the size of the `mobile-android` rust-cache entry against the repository's 10 GB cache quota.
 - Docs: the 401 rules are restated in guide chapters 2, 3 and 6 and in the nakama-client crate docs. Make chapters 3 and 6 point to chapter 2.
-- The workspace `Cargo.lock` pins `pin-project-lite 0.2.18`, which is yanked; `cargo deny check` warns about it.
 
 ## Before the first crates.io release
 
-- Make the repository public before publishing. The rustdoc and the guide link to files under `github.com/WhaleCoderz/nakama_bevy/blob/main/`, and those links fail on docs.rs while the repository is private.
-- Add crates.io metadata to both crates' `Cargo.toml`: `keywords`, `categories`, `readme` and `documentation`. Today only `description` and `repository` are set.
 - Set up release-plz (spec §6), which writes the `CHANGELOG.md` neither crate has yet.
 - Read the rendered rustdoc (`cargo doc --open`) for both crates, and docs.rs after the first publish. Until now, reviews have read the Markdown sources only.
 - Optional: add a short example to the most-used `Client` methods. Today only the crate-level quickstart has one, and the guide and examples cover the main flows.
 
-- Add a contact method to `CODE_OF_CONDUCT.md`. Its placeholder reads `[maintainer: add a contact method before the first release]`.
-- Enable GitHub private vulnerability reporting, which `SECURITY.md` points to.
 - Decide on `#[non_exhaustive]` for `Frame`, `ConnectRequest`, `ChannelType`, `StoragePermissionRead` and `StoragePermissionWrite`.
 - Decide whether to rename the Bevy `MatchmakerMatched` message so it matches its siblings' suffix style.
 - Consider a typed `list_parties` cursor that carries its own `limit`, `open` and `query`, so a mismatched reuse cannot happen through this crate.

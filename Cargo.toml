@@ -8,6 +8,8 @@ edition = "2024"
 rust-version = "1.97.1"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/WhaleCoderz/nakama_bevy"
+# Relative to the workspace root. `cargo package` copies it into each crate's package.
+readme = "README.md"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
