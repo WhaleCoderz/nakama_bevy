@@ -184,8 +184,8 @@ game, add the client with the feature next to `bevy_nakama`. Cargo enables it fo
 
 ```toml
 [dependencies]
-bevy_nakama = "0.1"
-nakama-client = { version = "0.1", features = ["platform-verifier"] }
+bevy_nakama = "0.2"
+nakama-client = { version = "0.2", features = ["platform-verifier"] }
 ```
 
 On Android that verifier calls into the JVM. Its docs describe the extra setup: a small Kotlin

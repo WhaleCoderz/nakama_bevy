@@ -1009,7 +1009,7 @@ dependencies = [
 
 [[package]]
 name = "bevy_nakama"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bevy",
  "nakama-client",
@@ -3079,7 +3079,7 @@ dependencies = [
 
 [[package]]
 name = "nakama-client"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "futures-core",

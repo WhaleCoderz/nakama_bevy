@@ -20,7 +20,7 @@ Mobile (Android, iOS) and desktop (Linux, macOS, Windows). Web/WASM and a Satori
 ```toml
 [dependencies]
 bevy = "0.20"
-bevy_nakama = "0.1"
+bevy_nakama = "0.2"
 ```
 
 ```rust,ignore
@@ -59,7 +59,7 @@ cargo run -p bevy_nakama --example login
 
 | bevy_nakama | nakama-client | Bevy | Nakama server | Android example (minSdk) | iOS example (deployment target) |
 |-------------|---------------|------|---------------|--------------------------|---------------------------------|
-| 0.1         | 0.1           | 0.20 | 3.42          | 31                       | 12.0                            |
+| 0.2         | 0.2           | 0.20 | 3.42          | 31                       | 12.0                            |
 
 The Android and iOS columns are the build minimums of the [mobile example](/examples/mobile/README.md), not tested ranges. Android has run only on an API 36 emulator, and iOS has never run (see [Mobile](#mobile)).
 

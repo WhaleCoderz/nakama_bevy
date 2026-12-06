@@ -5,7 +5,7 @@ Getting started: add the plugin, point it at a server, and log in.
 ```toml
 [dependencies]
 bevy = "0.20"
-bevy_nakama = "0.1"
+bevy_nakama = "0.2"
 ```
 
 `bevy_nakama` re-exports the client it is built on as [`bevy_nakama::nakama_client`], so the

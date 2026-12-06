@@ -7,7 +7,7 @@ body:
     attributes:
       label: Crate versions
       description: Versions of `bevy_nakama` and `nakama-client`.
-      placeholder: "bevy_nakama 0.1.0, nakama-client 0.1.0"
+      placeholder: "bevy_nakama 0.2.0, nakama-client 0.2.0"
     validations:
       required: true
   - type: input

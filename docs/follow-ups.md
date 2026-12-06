@@ -58,13 +58,13 @@ Open items from the reviews of the phases so far, from phase 1 to phase 4b (frie
 - CI: `mobile-android` should narrow its free-disk step to `$AGENT_TOOLSDIRECTORY/CodeQL`, so that setup-java keeps its cached JDK, and fix the step's comment. `mobile-ios` builds the example cold on every run. Check the size of the `mobile-android` rust-cache entry against the repository's 10 GB cache quota.
 - Docs: the 401 rules are restated in guide chapters 2, 3 and 6 and in the nakama-client crate docs. Make chapters 3 and 6 point to chapter 2.
 
-## Before the first crates.io release
+## Release follow-ups
 
 - Set up release-plz (spec §6), which writes the `CHANGELOG.md` neither crate has yet.
 - Read the rendered rustdoc (`cargo doc --open`) for both crates, and docs.rs after the first publish. Until now, reviews have read the Markdown sources only.
 - Optional: add a short example to the most-used `Client` methods. Today only the crate-level quickstart has one, and the guide and examples cover the main flows.
 - Verify the socket's dial race on Windows and macOS.
-- Decided on 2026-12-06: `transport::HttpMethod`, `transport::HttpRequest`, `transport::HttpResponse` and `socket::DisconnectInfo` ship in 0.1.0 without `#[non_exhaustive]`. A transport written outside the crate reads `HttpRequest` and `HttpMethod` and builds `HttpResponse`, so a new field or variant later is a breaking change and goes out in a minor release (0.2.0). Marking them then means adding constructors, because code outside the crate builds these types with struct literals (the integration tests under `crates/nakama-client/tests/`, `crates/bevy_nakama/tests/socket.rs` and `prelude.rs`, and `examples/mobile/src/status.rs` and `reconnect.rs`).
+- Decided on 2026-12-06: `transport::HttpMethod`, `transport::HttpRequest`, `transport::HttpResponse` and `socket::DisconnectInfo` ship in 0.2.0 without `#[non_exhaustive]`. A transport written outside the crate reads `HttpRequest` and `HttpMethod` and builds `HttpResponse`, so a new field or variant later is a breaking change and goes out in the next minor release (0.3.0). Marking them then means adding constructors, because code outside the crate builds these types with struct literals (the integration tests under `crates/nakama-client/tests/`, `crates/bevy_nakama/tests/socket.rs` and `prelude.rs`, and `examples/mobile/src/status.rs` and `reconnect.rs`).
 
 ## xtask (low priority)
 
